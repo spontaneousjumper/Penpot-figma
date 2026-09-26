@@ -1,0 +1,17 @@
+{
+  "name": "Penpot Importer",
+  "id": "penpot-to-figma-importer",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/index.html",
+  "capabilities": [],
+  "enableProposedApi": false,
+  "editorType": ["figma"],
+  "networkAccess": {
+    "allowedDomains": [
+      "https://design.penpot.app",
+      "*"
+    ],
+    "reasoning": "Fetch design data and media assets from Penpot instances or user-configured proxies."
+  }
+}
