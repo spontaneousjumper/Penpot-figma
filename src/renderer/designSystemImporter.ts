@@ -669,6 +669,19 @@ export async function importDesignSystemToFigma(
   documentName: string,
   warnings: string[]
 ): Promise<DesignSystemImportResult> {
+  const hasTokens = system.tokenSets.some(set => set.tokens.length > 0);
+  const hasTypographies = system.typographies.length > 0 ||
+    system.tokenSets.some(set => set.tokens.some(token => token.type === 'typography'));
+
+  if (!hasTokens && !hasTypographies) {
+    return {
+      variablesByAlias: new Map<string, Variable>(),
+      textStylesByAlias: new Map<string, TextStyle>(),
+      variablesCreated: 0,
+      textStylesCreated: 0
+    };
+  }
+
   const modes = buildThemeModes(system, warnings);
   let variablesByAlias = new Map<string, Variable>();
   let variablesCreated = 0;
