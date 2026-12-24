@@ -392,7 +392,11 @@ async function readZipEntryText(zip: JSZip, path: string): Promise<string> {
     throw new Error('This browser does not support Zstandard decompression for Penpot v3 chunks.');
   }
 
-  const stream = new Blob([bytes]).stream().pipeThrough(new Decompressor('zstd'));
+  const arrayBuffer = bytes.buffer.slice(
+    bytes.byteOffset,
+    bytes.byteOffset + bytes.byteLength
+  ) as ArrayBuffer;
+  const stream = new Blob([arrayBuffer]).stream().pipeThrough(new Decompressor('zstd'));
   return await new Response(stream).text();
 }
 
