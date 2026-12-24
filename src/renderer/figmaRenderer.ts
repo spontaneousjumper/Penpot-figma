@@ -398,6 +398,8 @@ async function renderTextAsync(
 
     text.textAlignHorizontal = ir.textAlignHorizontal || 'LEFT';
     text.textAlignVertical = ir.textAlignVertical || 'TOP';
+    if (ir.textCase) text.textCase = ir.textCase;
+    if (ir.textDecoration) text.textDecoration = ir.textDecoration;
 
     // 4. Set sizing mode
     if (ir.textAutoResize === 'WIDTH_AND_HEIGHT') {
