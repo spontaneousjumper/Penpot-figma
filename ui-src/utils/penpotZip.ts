@@ -447,7 +447,7 @@ function parsePackedTypographyChunk(text: string, output: PenpotTypography[]): v
   if (!trimmed) return;
 
   // Packed Penpot collections use a JSON [key, value] tuple per line.
-  const lines = trimmed.split(/\\r?\\n/);
+  const lines = trimmed.split(/\r?\n/);
   if (lines.length > 1) {
     for (const line of lines) {
       if (!line.trim()) continue;
@@ -464,7 +464,7 @@ function parsePackedShapeChunk(
   text: string,
   onShape: (id: string, shape: unknown) => void
 ): void {
-  const lines = text.trim().split(/\\r?\\n/);
+  const lines = text.trim().split(/\r?\n/);
   for (const line of lines) {
     if (!line.trim()) continue;
     const entry = JSON.parse(line);
