@@ -59,12 +59,15 @@ figma.ui.onmessage = async (msg: any) => {
       console.log(` - Total layers created: ${result.nodesCreated}`);
       console.log(` - Warnings count: ${result.warnings.length}`);
       console.log(` - Text nodes processed: ${result.textLogs.length}`);
+      console.log(` - Variables created: ${result.variablesCreated}`);
+      console.log(` - Text styles created: ${result.textStylesCreated}`);
+      console.log(` - Token bindings applied: ${result.tokenBindingsApplied}`);
       console.log('--- TEXT LAYER LOGS ---');
       result.textLogs.forEach(l => console.log(l));
       console.log('====================================================');
 
       figma.notify(
-        `✓ Imported "${fileData.name}": ${result.boardsCreated} boards, ${result.nodesCreated} layers created!`,
+        `✓ Imported "${fileData.name}": ${result.boardsCreated} boards, ${result.nodesCreated} layers, ${result.variablesCreated} variables, ${result.textStylesCreated} text styles.`,
         { timeout: 4000 }
       );
 
