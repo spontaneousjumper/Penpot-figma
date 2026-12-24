@@ -239,6 +239,33 @@ function variableTypeForToken(token: IRDesignToken): FigmaVariableType | undefin
   return undefined;
 }
 
+function parseFontWeight(value: unknown): number | undefined {
+  const numeric = parseNumber(value);
+  if (numeric !== undefined) return numeric;
+  if (typeof value !== 'string') return undefined;
+
+  const normalized = value.trim().toLowerCase().replace(/[ _-]+/g, '');
+  const aliases: Record<string, number> = {
+    thin: 100,
+    hairline: 100,
+    extralight: 200,
+    ultralight: 200,
+    light: 300,
+    regular: 400,
+    normal: 400,
+    book: 400,
+    medium: 500,
+    semibold: 600,
+    demibold: 600,
+    bold: 700,
+    extrabold: 800,
+    ultrabold: 800,
+    black: 900,
+    heavy: 900
+  };
+  return aliases[normalized];
+}
+
 function parseNumber(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (isRecord(value) && Object.prototype.hasOwnProperty.call(value, 'value')) {
@@ -285,7 +312,12 @@ function toFigmaValue(token: IRDesignToken, mode: ThemeMode): VariableValue | un
   const variableType = variableTypeForToken(token);
 
   if (variableType === 'COLOR') return parseColor(value);
-  if (variableType === 'FLOAT') return parseNumber(value);
+  if (variableType === 'FLOAT') {
+    if (token.type === 'fontWeights') {
+      return parseFontWeight(value);
+    }
+    return parseNumber(value);
+  }
   if (variableType === 'BOOLEAN') return typeof value === 'boolean' ? value : undefined;
   if (variableType === 'STRING') {
     if (typeof value === 'string') return value;
@@ -594,6 +626,8 @@ async function importTextStyles(
 
       const fieldBindings: Array<[string, string]> = [
         ['fontFamily', 'fontFamily'],
+        ['fontSize', 'fontSize'],
+        ['fontStyle', 'fontStyle'],
         ['fontWeight', 'fontWeight'],
         ['lineHeight', 'lineHeight'],
         ['letterSpacing', 'letterSpacing']
@@ -740,10 +774,11 @@ async function applyNodeBindings(
     r3: 'bottomRightRadius',
     r4: 'bottomLeftRadius',
     'font-family': 'fontFamily',
+    'font-size': 'fontSize',
+    'font-style': 'fontStyle',
     'font-weight': 'fontWeight',
     'line-height': 'lineHeight',
-    'letter-spacing': 'letterSpacing',
-    'text-case': 'textCase'
+    'letter-spacing': 'letterSpacing'
   };
 
   for (const [tokenField, figmaField] of Object.entries(directFields)) {
