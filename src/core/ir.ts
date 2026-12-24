@@ -129,6 +129,53 @@ export interface IRInteraction {
   };
 }
 
+export interface IRDesignToken {
+  id?: string;
+  name: string;
+  type: string;
+  value: unknown;
+  path: string;
+  aliases: string[];
+  description?: string;
+}
+
+export interface IRTokenSet {
+  key: string;
+  id?: string;
+  name: string;
+  tokens: IRDesignToken[];
+}
+
+export interface IRTheme {
+  key: string;
+  id?: string;
+  name: string;
+  group?: string;
+  sets: string[];
+}
+
+export interface IRTypographyStyle {
+  id?: string;
+  name: string;
+  fontId?: string;
+  fontFamily?: string;
+  fontVariantId?: string;
+  fontSize?: string;
+  fontWeight?: string;
+  fontStyle?: string;
+  lineHeight?: string;
+  letterSpacing?: string;
+  textTransform?: string;
+  [key: string]: unknown;
+}
+
+export interface IRDesignSystem {
+  tokenSets: IRTokenSet[];
+  themes: IRTheme[];
+  activeThemes: string[];
+  typographies: IRTypographyStyle[];
+}
+
 export interface IRBaseNode {
   id: string;
   name: string;
@@ -143,6 +190,8 @@ export interface IRBaseNode {
   locked?: boolean;
   effects?: IREffect[];
   interactions?: IRInteraction[];
+  /** Penpot's appliedTokens map: token property name -> token name. */
+  appliedTokens?: Record<string, string>;
   layoutPositioning?: 'AUTO' | 'ABSOLUTE';
   layoutAlign?: 'INHERIT' | 'STRETCH';
   layoutGrow?: number;
@@ -246,4 +295,5 @@ export interface IRDocument {
   name: string;
   pages: IRPageNode[];
   mediaAssets?: Record<string, { name: string; type: string; base64?: string }>;
+  designSystem?: IRDesignSystem;
 }

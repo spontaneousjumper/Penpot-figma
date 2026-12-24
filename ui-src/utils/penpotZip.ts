@@ -1,5 +1,13 @@
 import JSZip from 'jszip';
-import type { PenpotParsedFile, ParsedPage, PenpotShapeRaw, PenpotStats } from '../types';
+import type {
+  PenpotParsedFile,
+  ParsedPage,
+  PenpotShapeRaw,
+  PenpotStats,
+  PenpotDesignSystem,
+  PenpotTypography
+} from '../types';
+import { parsePenpotDesignTokens } from '../../src/core/designTokens';
 
 export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotParsedFile> {
   const zip = await JSZip.loadAsync(fileBuffer);
@@ -134,7 +142,50 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
   // Sort pages by index
   pages.sort((a, b) => a.index - b.index);
 
-  // 4. Gather media assets (images)
+  // 4. Read the file-level design system: tokens and library typography styles.
+  const designSystem: PenpotDesignSystem = {
+    tokenSets: [],
+    themes: [],
+    activeThemes: [],
+    typographies: []
+  };
+
+  if (fileId) {
+    const tokenFile = zip.file(`files/${fileId}/tokens.json`);
+    if (tokenFile) {
+      try {
+        const tokenJson = JSON.parse(await tokenFile.async('string'));
+        Object.assign(designSystem, parsePenpotDesignTokens(tokenJson));
+      } catch (e) {
+        console.warn('Could not read Penpot design tokens', e);
+      }
+    }
+
+    const typographyPrefix = `files/${fileId}/typographies/`;
+    const typographyFiles = Object.keys(zip.files).filter(
+      path => path.startsWith(typographyPrefix) && path.endsWith('.json') && !zip.files[path].dir
+    );
+
+    for (const typographyPath of typographyFiles) {
+      const typographyFile = zip.file(typographyPath);
+      if (!typographyFile) continue;
+      try {
+        const rawTypography = JSON.parse(await typographyFile.async('string'));
+        if (rawTypography && typeof rawTypography === 'object') {
+          const typography = rawTypography as PenpotTypography;
+          designSystem.typographies.push({
+            ...typography,
+            id: typeof typography.id === 'string' ? typography.id : typographyPath.split('/').pop()?.replace(/\.json$/, ''),
+            name: typeof typography.name === 'string' ? typography.name : typographyPath.split('/').pop()?.replace(/\.json$/, '') || 'Typography'
+          });
+        }
+      } catch (e) {
+        console.warn(`Could not read Penpot typography style: ${typographyPath}`, e);
+      }
+    }
+  }
+
+  // 5. Gather media assets (images)
   const mediaAssets: Record<string, { name: string; type: string; base64?: string }> = {};
 
   // First, parse media object metadata files: files/<fileId>/media/<mediaObjectId>.json
@@ -194,6 +245,14 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
 
   const totalShapes = rectCount + circleCount + pathCount + textCount + groupCount + boardCount + componentCount;
 
+  const designTokenCount = designSystem.tokenSets.reduce((sum, set) => sum + set.tokens.length, 0);
+  const shapeTokenBindingCount = pages.reduce((sum, page) => {
+    return sum + Object.values(page.shapes).reduce((shapeSum, shape) => {
+      const bindings = shape.appliedTokens;
+      return shapeSum + (bindings && typeof bindings === 'object' ? Object.keys(bindings).length : 0);
+    }, 0);
+  }, 0);
+
   const stats: PenpotStats = {
     pageCount: pages.length,
     boardCount,
@@ -205,7 +264,12 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     groupCount,
     componentCount,
     distinctFonts: Array.from(distinctFonts).sort(),
-    imageAssetCount: Object.keys(mediaAssets).length
+    imageAssetCount: Object.keys(mediaAssets).length,
+    designTokenCount,
+    tokenSetCount: designSystem.tokenSets.length,
+    themeCount: designSystem.themes.length,
+    typographyStyleCount: designSystem.typographies.length,
+    shapeTokenBindingCount
   };
 
   return {
@@ -213,7 +277,8 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     version: manifest?.version || 1,
     pages,
     stats,
-    mediaAssets
+    mediaAssets,
+    designSystem
   };
 }
 

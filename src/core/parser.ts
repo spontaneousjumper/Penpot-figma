@@ -27,8 +27,25 @@ export function parsePenpotToIR(parsedFile: PenpotParsedFile): IRDocument {
   return {
     name: parsedFile.name,
     pages,
-    mediaAssets: parsedFile.mediaAssets
+    mediaAssets: parsedFile.mediaAssets,
+    designSystem: parsedFile.designSystem
+      ? {
+          tokenSets: parsedFile.designSystem.tokenSets,
+          themes: parsedFile.designSystem.themes,
+          activeThemes: parsedFile.designSystem.activeThemes,
+          typographies: parsedFile.designSystem.typographies
+        }
+      : undefined
   };
+}
+
+function parseAppliedTokens(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0);
+
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function parsePageToIR(page: ParsedPage): IRPageNode {
@@ -95,6 +112,7 @@ function parseShapeToIR(
     locked: raw.locked === true,
     effects,
     interactions,
+    appliedTokens: parseAppliedTokens(raw.appliedTokens),
     layoutPositioning,
     layoutAlign,
     layoutGrow
