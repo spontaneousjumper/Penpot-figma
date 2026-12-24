@@ -166,6 +166,7 @@ export interface IRTypographyStyle {
   lineHeight?: string;
   letterSpacing?: string;
   textTransform?: string;
+  textDecoration?: string;
   [key: string]: unknown;
 }
 
@@ -224,6 +225,8 @@ export interface IRTextNode extends IRBaseNode {
   strokes: IRStroke[];
   lineHeight?: number;
   letterSpacing?: number;
+  textCase?: 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED';
+  textDecoration?: 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH';
 }
 
 export interface IRPathNode extends IRBaseNode {
