@@ -508,6 +508,18 @@ function parseLetterSpacing(value: unknown): LetterSpacing | undefined {
     : { value: parsed, unit: 'PIXELS' };
 }
 
+function mapTextDecoration(value: unknown): TextDecoration | undefined {
+  if (typeof value !== 'string') return undefined;
+  switch (value.toLowerCase().replace(/[-_ ]/g, '')) {
+    case 'none': return 'NONE';
+    case 'underline': return 'UNDERLINE';
+    case 'line-through':
+    case 'linethrough':
+    case 'strikethrough': return 'STRIKETHROUGH';
+    default: return undefined;
+  }
+}
+
 function mapTextCase(value: unknown): TextCase | undefined {
   if (typeof value !== 'string') return undefined;
   switch (value.toLowerCase()) {
@@ -566,6 +578,9 @@ async function createOrUpdateTextStyle(
   const textCase = mapTextCase(typography.textTransform);
   if (textCase) style.textCase = textCase;
 
+  const textDecoration = mapTextDecoration(typography.textDecoration);
+  if (textDecoration) style.textDecoration = textDecoration;
+
   style.setPluginData('penpot-importer:source', styleName);
   return style;
 }
@@ -611,7 +626,8 @@ async function importTextStyles(
         fontStyle: typeof resolved.fontStyle === 'string' ? resolved.fontStyle : undefined,
         lineHeight: resolved.lineHeight !== undefined ? String(resolved.lineHeight) : undefined,
         letterSpacing: resolved.letterSpacing !== undefined ? String(resolved.letterSpacing) : undefined,
-        textTransform: typeof resolved.textCase === 'string' ? resolved.textCase : undefined
+        textTransform: typeof resolved.textCase === 'string' ? resolved.textCase : undefined,
+        textDecoration: typeof resolved.textDecoration === 'string' ? resolved.textDecoration : undefined
       };
 
       const styleName = `${prefix} Tokens/${figmaVariableName(token.path)}`;
