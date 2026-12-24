@@ -9,7 +9,7 @@
     "build:ui": "vite build",
     "dev": "concurrently -n code,ui \"esbuild plugin-src/code.ts --bundle --outfile=dist/code.js --target=es2020 --watch\" \"vite build --watch --mode development\"",
     "typecheck": "tsc --noEmit -p tsconfig.plugin.json && tsc --noEmit -p tsconfig.ui.json",
-    "test": "npx tsx tests/test-design-tokens.mjs && npx tsx tests/test-ir-parser.mjs && npx tsx tests/test-real-file.mjs && npx tsx tests/test-text-path.mjs && npx tsx tests/test-alignment.mjs && npx tsx tests/test-icons.mjs && npx tsx tests/test-vector-path-fix.mjs && npx tsx tests/test-visuals.mjs && npx tsx tests/test-flex-and-prototypes.mjs"
+    "test": "npx tsx tests/test-design-tokens.mjs && npx tsx tests/test-penpot-v2-chunks.mjs && npx tsx tests/test-ir-parser.mjs && npx tsx tests/test-real-file.mjs && npx tsx tests/test-text-path.mjs && npx tsx tests/test-alignment.mjs && npx tsx tests/test-icons.mjs && npx tsx tests/test-vector-path-fix.mjs && npx tsx tests/test-visuals.mjs && npx tsx tests/test-flex-and-prototypes.mjs"
   },
   "author": "",
   "license": "MPL-2.0",
