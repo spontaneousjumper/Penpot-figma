@@ -125,3 +125,46 @@ assert.equal(parsed.designSystem.typographies[0].name, 'Body');
 assert.equal(parsed.designSystem.typographies[0].fontFamily, 'Golos Text');
 
 console.log('✓ Penpot v2 page chunks, tokens, themes, and packed typography collections parsed successfully.');
+
+
+import { Buffer } from 'node:buffer';
+
+const zstdZip = new JSZip();
+const v3FileId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const v3PageId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const v3FrameId = '33333333-3333-4333-8333-333333333333';
+zstdZip.file('manifest.json', JSON.stringify({
+  version: 3,
+  type: 'penpot/export-files',
+  files: [{ id: v3FileId, name: 'Zstandard v3 fixture' }]
+}));
+zstdZip.file(`files/${v3FileId}.json`, JSON.stringify({
+  id: v3FileId,
+  name: 'Zstandard v3 fixture'
+}));
+zstdZip.file(`files/${v3FileId}/pages/${v3PageId}.json`, JSON.stringify({
+  id: v3PageId,
+  name: 'Screens',
+  index: 0,
+  chunks: 1
+}));
+
+// A real Zstandard frame containing two Penpot [id, shape] JSONL entries.
+const compressedChunk = Buffer.from(
+  'KLUv/QRIvQMAMscXHIC5GQPNvks9xc62iJ0PEULRLdCUA0VjERMAEAKGAjwKMwf7a4eEtTFTCuztIYlizL0Zc1+MI8xKFJpbhHemLMQ4UxZjeGdL83bQUI9agFQ1IVVVpB+7Y8tqbgdH+REIAArKbJFTRcELMl8CXIF3oSSRgSEwOn5S',
+  'base64'
+);
+zstdZip.file(
+  `files/${v3FileId}/pages/${v3PageId}/chunks/0.json.zstd`,
+  compressedChunk
+);
+
+const zstdArrayBuffer = await zstdZip.generateAsync({ type: 'arraybuffer' });
+const zstdParsed = await parsePenpotZip(zstdArrayBuffer);
+assert.equal(zstdParsed.version, 3);
+assert.equal(zstdParsed.pages.length, 1);
+assert.deepEqual(zstdParsed.pages[0].rootShapes, [v3FrameId]);
+assert.equal(zstdParsed.pages[0].shapes[v3FrameId].name, 'Dashboard');
+assert.equal(zstdParsed.stats.boardCount, 1);
+
+console.log('✓ Penpot v3 Zstandard-compressed page chunks parsed successfully.');
