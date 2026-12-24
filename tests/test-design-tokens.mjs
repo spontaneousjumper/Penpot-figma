@@ -93,7 +93,7 @@ assert.equal(spacing.value, '16');
 const typography = base.tokens.find(token => token.name === 'typography.body');
 assert.ok(typography);
 assert.equal(typography.type, 'typography');
-assert.equal((typography.value as any).fontFamily, 'Golos Text');
+assert.equal(typography.value.fontFamily, 'Golos Text');
 
 const darkTheme = designSystem.themes.find(theme => theme.key === 'dark');
 assert.deepEqual(darkTheme?.sets, ['base', 'dark']);
@@ -140,7 +140,7 @@ const ir = parsePenpotToIR({
   },
   mediaAssets: {},
   designSystem
-} as any);
+});
 
 const card = ir.pages[0].children[0].type === 'frame'
   ? ir.pages[0].children[0].children[0]
