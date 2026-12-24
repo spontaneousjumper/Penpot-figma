@@ -1,4 +1,5 @@
 import JSZip from 'jszip';
+import { decompress as decompressZstd } from 'fzstd';
 import type {
   PenpotParsedFile,
   ParsedPage,
@@ -387,17 +388,10 @@ async function readZipEntryText(zip: JSZip, path: string): Promise<string> {
     return new TextDecoder().decode(bytes);
   }
 
-  const Decompressor = (globalThis as any).DecompressionStream;
-  if (typeof Decompressor !== 'function') {
-    throw new Error('This browser does not support Zstandard decompression for Penpot v3 chunks.');
-  }
-
-  const arrayBuffer = bytes.buffer.slice(
-    bytes.byteOffset,
-    bytes.byteOffset + bytes.byteLength
-  ) as ArrayBuffer;
-  const stream = new Blob([arrayBuffer]).stream().pipeThrough(new Decompressor('zstd'));
-  return await new Response(stream).text();
+  // Figma's embedded Chromium does not consistently expose Zstandard through
+  // DecompressionStream. fzstd is a small, pure-JS decoder with no runtime APIs.
+  const decompressed = decompressZstd(bytes);
+  return new TextDecoder().decode(decompressed);
 }
 
 function collectTypographyRecords(
