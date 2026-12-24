@@ -74,7 +74,10 @@ figma.ui.onmessage = async (msg: any) => {
       figma.ui.postMessage({
         type: 'IMPORT_COMPLETE',
         stats: fileData.stats,
-        warnings: result.warnings
+        warnings: result.warnings,
+        variablesCreated: result.variablesCreated,
+        textStylesCreated: result.textStylesCreated,
+        tokenBindingsApplied: result.tokenBindingsApplied
       });
     }
   } catch (err: any) {
