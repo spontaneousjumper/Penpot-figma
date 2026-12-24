@@ -511,6 +511,8 @@ function extractTextMetadata(raw: PenpotShapeRaw): {
   fills: IRFill[];
   lineHeight?: number;
   letterSpacing?: number;
+  textCase?: 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED';
+  textDecoration?: 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH';
 } {
   let characters = typeof raw.characters === 'string' ? raw.characters : '';
   let fontFamily = raw.fontFamily || '';
@@ -522,6 +524,8 @@ function extractTextMetadata(raw: PenpotShapeRaw): {
   let fills: IRFill[] = [];
   let lineHeight: number | undefined = parseLineHeightToPx(raw.lineHeight, fontSize);
   let letterSpacing: number | undefined = raw.letterSpacing ? parseDimension(raw.letterSpacing) : undefined;
+  const textCase = parsePenpotTextCase(raw.textTransform);
+  const textDecoration = parsePenpotTextDecoration(raw.textDecoration);
 
   // Horizontal align
   const hAlign = (raw.textAlign || raw.align || '').toLowerCase();
@@ -596,8 +600,40 @@ function extractTextMetadata(raw: PenpotShapeRaw): {
     textAutoResize,
     fills,
     lineHeight,
-    letterSpacing
+    letterSpacing,
+    textCase,
+    textDecoration
   };
+}
+
+function parsePenpotTextCase(value: unknown):
+  | 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED'
+  | undefined {
+  if (typeof value !== 'string') return undefined;
+  switch (value.toLowerCase()) {
+    case 'uppercase': return 'UPPER';
+    case 'lowercase': return 'LOWER';
+    case 'capitalize': return 'TITLE';
+    case 'small-caps': return 'SMALL_CAPS';
+    case 'small-caps-forced': return 'SMALL_CAPS_FORCED';
+    case 'none':
+    case 'original': return 'ORIGINAL';
+    default: return undefined;
+  }
+}
+
+function parsePenpotTextDecoration(value: unknown):
+  | 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH'
+  | undefined {
+  if (typeof value !== 'string') return undefined;
+  switch (value.toLowerCase().replace(/[-_ ]/g, '')) {
+    case 'none': return 'NONE';
+    case 'underline': return 'UNDERLINE';
+    case 'line-through':
+    case 'linethrough':
+    case 'strikethrough': return 'STRIKETHROUGH';
+    default: return undefined;
+  }
 }
 
 function traverseContentTree(
