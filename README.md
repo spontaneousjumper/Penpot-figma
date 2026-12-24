@@ -30,9 +30,20 @@ An open-source Figma plugin that seamlessly imports Penpot design files (`.penpo
   * Mapped actions: `NAVIGATE` to destination frames, `OVERLAY` for modals/menus, `URL` for external links, and `BACK`.
   * Preserves transitions (`DISSOLVE`, `SMART_ANIMATE`) with easing and duration.
 * **🔤 Smart Typography & Font Loading**:
-  * Maps Penpot typography to Figma Google Fonts (Inter, Roboto, Poppins, etc.).
+  * Imports Penpot library typography as native Figma Text Styles.
+  * Creates typography Variables for bindable text properties: family, size, style, weight, line height, and letter spacing.
+  * Preserves text case and decoration in Text Styles.
   * Checks font family candidates with style and weight matching before rendering text characters.
   * Sets explicit pixel line-heights and letter-spacing to prevent baseline drift.
+* **🎛️ Design Tokens, Variables & Modes**:
+  * Reads Penpot token sets, themes, active themes, aliases, and per-layer `appliedTokens`.
+  * Creates a Figma Variable Collection with modes generated from Penpot themes (for example Light / Dark).
+  * Imports color, dimension, spacing, sizing, opacity, font, and other supported scalar tokens.
+  * Binds Figma fill/stroke paints, typography, radii, dimensions, padding, and Auto Layout gaps to Variables where the Figma API supports binding.
+  * Reuses importer-owned collections and styles on subsequent imports instead of creating duplicates.
+* **📦 Modern Penpot Archive Support**:
+  * Reads legacy per-shape exports and chunked Penpot v2/v3 page archives.
+  * Decompresses Zstandard-compressed v3 chunks with the pure-JavaScript `fzstd` decoder.
 
 ---
 
@@ -94,7 +105,7 @@ Run TypeScript verification across both plugin sandbox and UI tsconfigs:
 npm run typecheck
 ```
 
-Run the automated test pipeline (8 suites covering parser, real `.penpot` ZIP files, vector path syntax, icons, alignment, visuals, auto-layout, and prototypes):
+Run the automated test pipeline (including design token parsing, Penpot v2/v3 archives, Zstandard decompression, vector paths, visuals, Auto Layout, and prototypes):
 ```bash
 npm test
 ```
@@ -121,11 +132,13 @@ Penpot-figma/
 ├── src/
 │   ├── core/
 │   │   ├── ir.ts              # Canonical Intermediate Representation (IR) node tree
-│   │   ├── parser.ts          # Penpot JSON -> IR converter (fills, effects, flex, prototypes)
+│   │   ├── parser.ts          # Penpot JSON -> IR converter (tokens, applied bindings, fills, effects, flex, prototypes)
+   │   ├── designTokens.ts    # Penpot token catalog normalization
 │   │   ├── path.ts            # SVG Bézier normalizer (converts arcs & quads to strict M/L/C/Z)
 │   │   ├── color.ts           # Hex / RGBA color conversion utilities
 │   │   └── font.ts            # Font candidate resolver and weight matching
 │   └── renderer/
+│       ├── designSystemImporter.ts # Figma Variables, Modes, Text Styles and layer bindings
 │       └── figmaRenderer.ts   # Canvas renderer (Auto Layout, fills, effects, reactions)
 └── tests/
     ├── test-ir-parser.mjs            # Synthetic IR parser checks
