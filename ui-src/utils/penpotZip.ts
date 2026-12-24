@@ -74,59 +74,92 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
 
     let pageName = 'Page';
     let pageIndex = 0;
+    let pageMetadata: Record<string, unknown> = {};
 
     try {
       const pageFile = zip.file(pageFilePath);
       if (pageFile) {
         const pageText = await pageFile.async('string');
-        const pageJson = JSON.parse(pageText);
-        if (pageJson.name) pageName = pageJson.name;
-        if (typeof pageJson.index === 'number') pageIndex = pageJson.index;
+        pageMetadata = JSON.parse(pageText);
+        if (typeof pageMetadata.name === 'string') pageName = pageMetadata.name;
+        if (typeof pageMetadata.index === 'number') pageIndex = pageMetadata.index;
       }
     } catch (e) {
       console.warn(`Could not read page metadata for ${pageId}`, e);
     }
 
-    // Now gather all shapes for this page: files/<fileId>/pages/<pageId>/<shapeId>.json
+    // Version 1 stores one JSON file per shape. Versions 2/3 store JSONL
+    // chunks of [shape-id, shape-data] pairs; v3 may use Zstandard frames.
     const shapeDirPrefix = pageFilePath.replace(/\.json$/, '/');
-    const shapeFiles = Object.keys(zip.files).filter(
-      p => p.startsWith(shapeDirPrefix) && p.endsWith('.json')
-    );
-
     const shapes: Record<string, PenpotShapeRaw> = {};
     let rootShapes: string[] = [];
 
-    for (const shapePath of shapeFiles) {
-      const shapeFile = zip.file(shapePath);
-      if (!shapeFile) continue;
+    const registerShape = (shapeId: string, rawShape: unknown): void => {
+      if (!rawShape || typeof rawShape !== 'object' || Array.isArray(rawShape)) return;
+      const shapeJson = { ...(rawShape as Record<string, unknown>), id: shapeId } as PenpotShapeRaw;
 
-      try {
-        const shapeText = await shapeFile.async('string');
-        const shapeJson: PenpotShapeRaw = JSON.parse(shapeText);
-        if (!shapeJson || !shapeJson.id) continue;
+      // The synthetic root object only carries the top-level shape IDs.
+      if (shapeId === '00000000-0000-0000-0000-000000000000') {
+        if (Array.isArray(shapeJson.shapes)) rootShapes = shapeJson.shapes;
+        return;
+      }
 
-        // Is this the root frame?
-        if (shapeJson.id === '00000000-0000-0000-0000-000000000000') {
-          if (Array.isArray(shapeJson.shapes)) {
-            rootShapes = shapeJson.shapes;
-          }
-        } else {
-          shapes[shapeJson.id] = shapeJson;
+      shapes[shapeId] = shapeJson;
+      const type = shapeJson.type;
+      if (type === 'frame') boardCount++;
+      else if (type === 'rect') rectCount++;
+      else if (type === 'circle') circleCount++;
+      else if (type === 'path') pathCount++;
+      else if (type === 'text') {
+        textCount++;
+        extractFonts(shapeJson, distinctFonts);
+      } else if (type === 'group') groupCount++;
+      else if (type === 'component' || type === 'instance') componentCount++;
+    };
 
-          // Categorize shape types for stats
-          const type = shapeJson.type;
-          if (type === 'frame') boardCount++;
-          else if (type === 'rect') rectCount++;
-          else if (type === 'circle') circleCount++;
-          else if (type === 'path') pathCount++;
-          else if (type === 'text') {
-            textCount++;
-            extractFonts(shapeJson, distinctFonts);
-          } else if (type === 'group') groupCount++;
-          else if (type === 'component' || type === 'instance') componentCount++;
+    if (typeof pageMetadata.chunks === 'number') {
+      const chunkPrefix = `${shapeDirPrefix}chunks/`;
+      const chunkPaths = Object.keys(zip.files)
+        .filter(path => path.startsWith(chunkPrefix) && /\\.json(?:\\.zstd)?$/i.test(path) && !zip.files[path].dir)
+        .sort((a, b) => {
+          const ai = Number(a.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
+          const bi = Number(b.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
+          return ai - bi;
+        });
+
+      for (let index = 0; index < pageMetadata.chunks; index++) {
+        const chunkPath = chunkPaths.find(path =>
+          Number(path.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1]) === index
+        );
+        if (!chunkPath) {
+          console.warn(`Missing Penpot page chunk ${index} for page ${pageId}`);
+          continue;
         }
-      } catch (e) {
-        console.warn(`Error reading shape ${shapePath}`, e);
+
+        try {
+          const chunkText = await readZipEntryText(zip, chunkPath);
+          parsePackedShapeChunk(chunkText, registerShape);
+        } catch (e) {
+          console.warn(`Could not read Penpot page chunk: ${chunkPath}`, e);
+        }
+      }
+    } else {
+      const shapeFiles = Object.keys(zip.files).filter(
+        p => p.startsWith(shapeDirPrefix) &&
+          p.endsWith('.json') &&
+          !p.includes('/chunks/') &&
+          !zip.files[p].dir
+      );
+
+      for (const shapePath of shapeFiles) {
+        try {
+          const shapeText = await readZipEntryText(zip, shapePath);
+          const shapeJson = JSON.parse(shapeText);
+          const shapeId = shapeJson?.id || shapePath.slice(shapeDirPrefix.length).replace(/\.json$/, '');
+          registerShape(shapeId, shapeJson);
+        } catch (e) {
+          console.warn(`Error reading shape ${shapePath}`, e);
+        }
       }
     }
 
@@ -420,4 +453,20 @@ function parsePackedTypographyChunk(text: string, output: PenpotTypography[]): v
   }
 
   collectTypographyRecords(JSON.parse(trimmed), output);
+}
+
+
+function parsePackedShapeChunk(
+  text: string,
+  onShape: (id: string, shape: unknown) => void
+): void {
+  const lines = text.trim().split(/\\r?\\n/);
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const entry = JSON.parse(line);
+    if (!Array.isArray(entry) || entry.length < 2 || typeof entry[0] !== 'string') {
+      throw new Error('Invalid Penpot page chunk entry; expected [id, shape] JSONL tuple.');
+    }
+    onShape(entry[0], entry[1]);
+  }
 }
