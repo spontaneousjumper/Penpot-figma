@@ -120,16 +120,16 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     if (typeof pageMetadata.chunks === 'number') {
       const chunkPrefix = `${shapeDirPrefix}chunks/`;
       const chunkPaths = Object.keys(zip.files)
-        .filter(path => path.startsWith(chunkPrefix) && /\\.json(?:\\.zstd)?$/i.test(path) && !zip.files[path].dir)
+        .filter(path => path.startsWith(chunkPrefix) && /\.json(?:\.zstd)?$/i.test(path) && !zip.files[path].dir)
         .sort((a, b) => {
-          const ai = Number(a.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
-          const bi = Number(b.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
+          const ai = Number(a.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
+          const bi = Number(b.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
           return ai - bi;
         });
 
       for (let index = 0; index < pageMetadata.chunks; index++) {
         const chunkPath = chunkPaths.find(path =>
-          Number(path.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1]) === index
+          Number(path.slice(chunkPrefix.length).match(/^(\d+)/)?.[1]) === index
         );
         if (!chunkPath) {
           console.warn(`Missing Penpot page chunk ${index} for page ${pageId}`);
@@ -205,16 +205,16 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
         if (packedJson && typeof packedJson.chunks === 'number') {
           const chunkPrefix = `files/${fileId}/typographies/chunks/`;
           const chunkPaths = Object.keys(zip.files)
-            .filter(path => path.startsWith(chunkPrefix) && /\\.json(?:\\.zstd)?$/i.test(path) && !zip.files[path].dir)
+            .filter(path => path.startsWith(chunkPrefix) && /\.json(?:\.zstd)?$/i.test(path) && !zip.files[path].dir)
             .sort((a, b) => {
-              const ai = Number(a.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
-              const bi = Number(b.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
+              const ai = Number(a.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
+              const bi = Number(b.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
               return ai - bi;
             });
 
           for (let index = 0; index < packedJson.chunks; index++) {
             const chunkPath = chunkPaths.find(path =>
-              Number(path.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1]) === index
+              Number(path.slice(chunkPrefix.length).match(/^(\d+)/)?.[1]) === index
             );
             if (!chunkPath) {
               console.warn(`Missing Penpot typography chunk ${index}`);
