@@ -63,8 +63,14 @@ function expandToken(token: IRDesignToken): IRDesignToken[] {
 
   const expanded: IRDesignToken[] = [];
   for (const [field, value] of Object.entries(token.value)) {
+    const normalizedField = field.toLowerCase().replace(/[-_]/g, '');
     const fieldType = COMPOSITE_TYPOGRAPHY_FIELDS[field] ||
       COMPOSITE_TYPOGRAPHY_FIELDS[field.toLowerCase()];
+    const normalizedValue = normalizedField === 'lineheight'
+      ? normalizeLineHeightVariableValue(value, token.value.fontSize)
+      : normalizedField === 'fontstyle'
+        ? normalizeFontStyleValue(value)
+        : value;
     if (!fieldType) continue;
 
     const aliases = token.aliases.flatMap(alias => [`${alias}.${field}`, `${alias}.${field.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}`]);
@@ -73,13 +79,34 @@ function expandToken(token: IRDesignToken): IRDesignToken[] {
       id: token.id,
       name: `${token.name}.${field}`,
       type: fieldType,
-      value,
+      value: normalizedValue,
       path,
       aliases: unique([...aliases, path, `${token.name}.${field}`]),
       description: token.description
     });
   }
   return expanded.length > 0 ? expanded : [token];
+}
+
+function normalizeLineHeightVariableValue(value: unknown, fontSize: unknown): unknown {
+  const numeric = parseNumber(value);
+  if (numeric === undefined) return value;
+
+  const raw = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (raw.endsWith('%') || raw.endsWith('px')) return numeric;
+  if (numeric > 0 && numeric <= 3) {
+    const size = parseNumber(fontSize);
+    return size !== undefined ? numeric * size : numeric;
+  }
+  return numeric;
+}
+
+function normalizeFontStyleValue(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  const normalized = value.trim().toLowerCase();
+  if (normalized === 'normal' || normalized === 'regular') return 'Regular';
+  if (normalized === 'italic') return 'Italic';
+  return value;
 }
 
 function setForReference(
