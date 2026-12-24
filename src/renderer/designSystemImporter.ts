@@ -37,11 +37,7 @@ const COMPOSITE_TYPOGRAPHY_FIELDS: Record<string, string> = {
   lineheight: 'lineHeights',
   'line-height': 'lineHeights',
   letterspacing: 'letterSpacing',
-  'letter-spacing': 'letterSpacing',
-  textcase: 'textCase',
-  'text-case': 'textCase',
-  textdecoration: 'textDecoration',
-  'text-decoration': 'textDecoration'
+  'letter-spacing': 'letterSpacing'
 };
 
 const FLOAT_TOKEN_TYPES = new Set([
@@ -260,8 +256,7 @@ function resolveTokenValue(
 function variableTypeForToken(token: IRDesignToken): FigmaVariableType | undefined {
   if (token.type === 'color') return 'COLOR';
   if (FLOAT_TOKEN_TYPES.has(token.type)) return 'FLOAT';
-  if (token.type === 'fontFamilies' || token.type === 'string' ||
-      token.type === 'textCase' || token.type === 'textDecoration') return 'STRING';
+  if (token.type === 'fontFamilies' || token.type === 'string') return 'STRING';
   if (token.type === 'boolean') return 'BOOLEAN';
   return undefined;
 }
@@ -553,6 +548,8 @@ function mapTextCase(value: unknown): TextCase | undefined {
     case 'uppercase': return 'UPPER';
     case 'lowercase': return 'LOWER';
     case 'capitalize': return 'TITLE';
+    case 'small-caps': return 'SMALL_CAPS';
+    case 'small-caps-forced': return 'SMALL_CAPS_FORCED';
     case 'none':
     case 'original':
       return 'ORIGINAL';
@@ -586,6 +583,9 @@ async function createOrUpdateTextStyle(
   if (!font) {
     warnings.push(`Could not load a font for text style "${styleName}" (${family} ${weight}).`);
     return undefined;
+  }
+  if (font.family.toLowerCase() !== family.toLowerCase()) {
+    warnings.push(`Font "${family}" was unavailable for text style "${styleName}"; using "${font.family}" instead.`);
   }
 
   const localStyles = await figma.getLocalTextStylesAsync();
@@ -823,7 +823,6 @@ async function applyNodeBindings(
     opacity: 'opacity',
     width: 'width',
     height: 'height',
-    rotation: 'rotation',
     'stroke-width': 'strokeWeight',
     r1: 'topLeftRadius',
     r2: 'topRightRadius',
