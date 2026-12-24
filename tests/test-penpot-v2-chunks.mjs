@@ -52,7 +52,7 @@ const shapeEntries = [
 ];
 zip.file(
   `files/${fileId}/pages/${pageId}/chunks/0.json`,
-  shapeEntries.map(entry => JSON.stringify(entry)).join('\\n') + '\\n'
+  shapeEntries.map(entry => JSON.stringify(entry)).join('\n') + '\n'
 );
 
 zip.file(`files/${fileId}/tokens.json`, JSON.stringify({
@@ -98,7 +98,7 @@ zip.file(
     lineHeight: '1.55',
     letterSpacing: '0',
     textTransform: 'none'
-  }]) + '\\n'
+  }]) + '\n'
 );
 
 const arrayBuffer = await zip.generateAsync({ type: 'arraybuffer' });
