@@ -15,6 +15,10 @@ import type {
   IRInteraction
 } from '../core/ir';
 import { getFigmaFontCandidates } from '../core/font';
+import {
+  importDesignSystemToFigma,
+  applyImportedDesignTokens
+} from './designSystemImporter';
 
 let currentMediaAssets: Record<string, { name: string; type: string; base64?: string }> = {};
 const imageHashCache = new Map<string, string>();
@@ -24,6 +28,9 @@ export interface RenderResult {
   boardsCreated: number;
   warnings: string[];
   textLogs: string[];
+  variablesCreated: number;
+  textStylesCreated: number;
+  tokenBindingsApplied: number;
 }
 
 export async function renderIRDocumentToFigma(
@@ -42,6 +49,12 @@ export async function renderIRDocumentToFigma(
   const textLogs: string[] = [];
 
   const createdTopLevelNodes: SceneNode[] = [];
+
+  // Import the Penpot design system before creating visual nodes so all
+  // imported layers can bind to the Variables and Text Styles.
+  const designSystemImport = doc.designSystem
+    ? await importDesignSystemToFigma(doc.designSystem, doc.name, warnings)
+    : undefined;
 
   // Count total nodes for progress tracking
   let totalNodesToRender = 0;
@@ -87,6 +100,12 @@ export async function renderIRDocumentToFigma(
       nodesRenderedSoFar++;
     }
   }
+
+  // Bind imported design tokens to the rendered nodes after the complete
+  // shape tree has been created and its Penpot IDs have been mapped.
+  const tokenBindingsApplied = designSystemImport
+    ? await applyImportedDesignTokens(doc.pages, nodeMap, designSystemImport, warnings)
+    : 0;
 
   // Second pass: Wire Prototyping & Interactions
   if (pendingInteractions.length > 0) {
@@ -164,7 +183,10 @@ export async function renderIRDocumentToFigma(
     nodesCreated,
     boardsCreated,
     warnings,
-    textLogs
+    textLogs,
+    variablesCreated: designSystemImport?.variablesCreated ?? 0,
+    textStylesCreated: designSystemImport?.textStylesCreated ?? 0,
+    tokenBindingsApplied
   };
 }
 
