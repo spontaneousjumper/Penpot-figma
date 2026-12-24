@@ -117,5 +117,12 @@ export type PluginMessage =
 
 export type SandboxMessage =
   | { type: 'IMPORT_PROGRESS'; current: number; total: number; message: string }
-  | { type: 'IMPORT_COMPLETE'; stats: PenpotStats; warnings: string[] }
+  | {
+      type: 'IMPORT_COMPLETE';
+      stats: PenpotStats;
+      warnings: string[];
+      variablesCreated: number;
+      textStylesCreated: number;
+      tokenBindingsApplied: number;
+    }
   | { type: 'IMPORT_ERROR'; error: string };
