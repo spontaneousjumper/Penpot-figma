@@ -161,24 +161,61 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
       }
     }
 
+    // Version 2/3 archives pack library typographies in a collection.
+    // Version 1 archives store one JSON file per typography.
+    const packedTypographyPath = `files/${fileId}/typographies.json`;
+    const packedTypographyFile = zip.file(packedTypographyPath);
+    if (packedTypographyFile) {
+      try {
+        const packedText = await packedTypographyFile.async('string');
+        const packedJson = JSON.parse(packedText);
+        if (packedJson && typeof packedJson.chunks === 'number') {
+          const chunkPrefix = `files/${fileId}/typographies/chunks/`;
+          const chunkPaths = Object.keys(zip.files)
+            .filter(path => path.startsWith(chunkPrefix) && /\\.json(?:\\.zstd)?$/i.test(path) && !zip.files[path].dir)
+            .sort((a, b) => {
+              const ai = Number(a.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
+              const bi = Number(b.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1] ?? 0);
+              return ai - bi;
+            });
+
+          for (let index = 0; index < packedJson.chunks; index++) {
+            const chunkPath = chunkPaths.find(path =>
+              Number(path.slice(chunkPrefix.length).match(/^(\\d+)/)?.[1]) === index
+            );
+            if (!chunkPath) {
+              console.warn(`Missing Penpot typography chunk ${index}`);
+              continue;
+            }
+
+            try {
+              const chunkText = await readZipEntryText(zip, chunkPath);
+              parsePackedTypographyChunk(chunkText, designSystem.typographies);
+            } catch (e) {
+              console.warn(`Could not read Penpot typography chunk: ${chunkPath}`, e);
+            }
+          }
+        } else {
+          collectTypographyRecords(packedJson, designSystem.typographies);
+        }
+      } catch (e) {
+        console.warn('Could not read packed Penpot typography collection', e);
+      }
+    }
+
+    // Read legacy per-typography entries as well (version 1).
     const typographyPrefix = `files/${fileId}/typographies/`;
     const typographyFiles = Object.keys(zip.files).filter(
-      path => path.startsWith(typographyPrefix) && path.endsWith('.json') && !zip.files[path].dir
+      path => path.startsWith(typographyPrefix) &&
+        /[^/]+\\.json$/i.test(path) &&
+        !path.includes('/chunks/') &&
+        !zip.files[path].dir
     );
 
     for (const typographyPath of typographyFiles) {
-      const typographyFile = zip.file(typographyPath);
-      if (!typographyFile) continue;
       try {
-        const rawTypography = JSON.parse(await typographyFile.async('string'));
-        if (rawTypography && typeof rawTypography === 'object') {
-          const typography = rawTypography as PenpotTypography;
-          designSystem.typographies.push({
-            ...typography,
-            id: typeof typography.id === 'string' ? typography.id : typographyPath.split('/').pop()?.replace(/\.json$/, ''),
-            name: typeof typography.name === 'string' ? typography.name : typographyPath.split('/').pop()?.replace(/\.json$/, '') || 'Typography'
-          });
-        }
+        const rawTypography = JSON.parse(await readZipEntryText(zip, typographyPath));
+        collectTypographyRecords(rawTypography, designSystem.typographies, typographyPath);
       } catch (e) {
         console.warn(`Could not read Penpot typography style: ${typographyPath}`, e);
       }
@@ -301,4 +338,86 @@ function traverseContentForFonts(children: any[], fontsSet: Set<string>): void {
       traverseContentForFonts(child.children, fontsSet);
     }
   }
+}
+
+
+/**
+ * Reads plain JSON entries and, where the browser supports it, Zstandard
+ * compressed chunks used by current Penpot v3 archives.
+ */
+async function readZipEntryText(zip: JSZip, path: string): Promise<string> {
+  const file = zip.file(path);
+  if (!file) throw new Error(`ZIP entry not found: ${path}`);
+
+  const bytes = await file.async('uint8array');
+  if (!path.toLowerCase().endsWith('.zstd')) {
+    return new TextDecoder().decode(bytes);
+  }
+
+  const Decompressor = (globalThis as any).DecompressionStream;
+  if (typeof Decompressor !== 'function') {
+    throw new Error('This browser does not support Zstandard decompression for Penpot v3 chunks.');
+  }
+
+  const stream = new Blob([bytes]).stream().pipeThrough(new Decompressor('zstd'));
+  return await new Response(stream).text();
+}
+
+function collectTypographyRecords(
+  value: unknown,
+  output: PenpotTypography[],
+  fallbackPath?: string
+): void {
+  if (Array.isArray(value)) {
+    if (value.length === 2 && typeof value[0] === 'string' &&
+        value[1] !== null && typeof value[1] === 'object' && !Array.isArray(value[1])) {
+      const entry = value[1] as PenpotTypography;
+      appendTypography(entry, output, typeof entry.id === 'string' ? entry.id : value[0]);
+      return;
+    }
+    for (const item of value) collectTypographyRecords(item, output, fallbackPath);
+    return;
+  }
+
+  if (!value || typeof value !== 'object') return;
+  const record = value as Record<string, unknown>;
+  if (typeof record.name === 'string' || typeof record.id === 'string') {
+    appendTypography(record as PenpotTypography, output, fallbackPath);
+    return;
+  }
+
+  for (const [id, child] of Object.entries(record)) {
+    collectTypographyRecords(child, output, id);
+  }
+}
+
+function appendTypography(
+  typography: PenpotTypography,
+  output: PenpotTypography[],
+  fallbackId?: string
+): void {
+  const id = typeof typography.id === 'string' ? typography.id : fallbackId;
+  const name = typeof typography.name === 'string'
+    ? typography.name
+    : id || 'Typography';
+
+  if (id && output.some(existing => existing.id === id)) return;
+  output.push({ ...typography, id, name });
+}
+
+function parsePackedTypographyChunk(text: string, output: PenpotTypography[]): void {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+
+  // Packed Penpot collections use a JSON [key, value] tuple per line.
+  const lines = trimmed.split(/\\r?\\n/);
+  if (lines.length > 1) {
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      collectTypographyRecords(JSON.parse(line), output);
+    }
+    return;
+  }
+
+  collectTypographyRecords(JSON.parse(trimmed), output);
 }
