@@ -12,6 +12,11 @@ export const App: React.FC = () => {
   const [isImporting, setIsImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState(false);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [importResult, setImportResult] = useState<{
+    variablesCreated: number;
+    textStylesCreated: number;
+    tokenBindingsApplied: number;
+  } | undefined>();
   const [importProgress, setImportProgress] = useState<{ current: number; total: number; message: string } | undefined>();
 
   useEffect(() => {
@@ -32,6 +37,11 @@ export const App: React.FC = () => {
         setIsImporting(false);
         setImportSuccess(true);
         setWarnings(msg.warnings || []);
+        setImportResult({
+          variablesCreated: msg.variablesCreated,
+          textStylesCreated: msg.textStylesCreated,
+          tokenBindingsApplied: msg.tokenBindingsApplied
+        });
         setImportProgress(undefined);
       } else if (msg.type === 'IMPORT_ERROR') {
         setIsImporting(false);
@@ -49,6 +59,7 @@ export const App: React.FC = () => {
     setErrorMessage(null);
     setImportSuccess(false);
     setWarnings([]);
+    setImportResult(undefined);
     setParsedFile(file);
   };
 
@@ -58,6 +69,7 @@ export const App: React.FC = () => {
     setIsImporting(false);
     setImportSuccess(false);
     setWarnings([]);
+    setImportResult(undefined);
     setImportProgress(undefined);
   };
 
@@ -105,6 +117,7 @@ export const App: React.FC = () => {
           importProgress={importProgress}
           importSuccess={importSuccess}
           warnings={warnings}
+          importResult={importResult}
         />
       ) : (
         <>
