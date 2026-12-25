@@ -27,14 +27,18 @@ export interface DesignSystemImportResult {
 
 const COMPOSITE_TYPOGRAPHY_FIELDS: Record<string, string> = {
   fontfamily: 'fontFamilies',
+  fontfamilies: 'fontFamilies',
   'font-family': 'fontFamilies',
   fontsize: 'fontSizes',
+  fontsizes: 'fontSizes',
   'font-size': 'fontSizes',
   fontweight: 'fontWeights',
+  fontweights: 'fontWeights',
   'font-weight': 'fontWeights',
   fontstyle: 'string',
   'font-style': 'string',
   lineheight: 'lineHeights',
+  lineheights: 'lineHeights',
   'line-height': 'lineHeights',
   letterspacing: 'letterSpacing',
   'letter-spacing': 'letterSpacing'
@@ -63,7 +67,7 @@ function expandToken(token: IRDesignToken): IRDesignToken[] {
     const fieldType = COMPOSITE_TYPOGRAPHY_FIELDS[field] ||
       COMPOSITE_TYPOGRAPHY_FIELDS[field.toLowerCase()];
     const normalizedValue = normalizedField === 'lineheight'
-      ? normalizeLineHeightVariableValue(value, token.value.fontSize)
+      ? normalizeLineHeightVariableValue(value, token.value.fontSizes ?? token.value.fontSize)
       : normalizedField === 'fontstyle'
         ? normalizeFontStyleValue(value)
         : value;
@@ -342,6 +346,10 @@ function toFigmaValue(token: IRDesignToken, mode: ThemeMode): VariableValue | un
   }
   if (variableType === 'BOOLEAN') return typeof value === 'boolean' ? value : undefined;
   if (variableType === 'STRING') {
+    if (token.type === 'fontFamilies' && Array.isArray(value)) {
+      const firstFamily = value.find(item => typeof item === 'string' && item.trim());
+      return typeof firstFamily === 'string' ? firstFamily : undefined;
+    }
     if (typeof value === 'string') return value;
     return value === undefined || value === null ? undefined : JSON.stringify(value);
   }
@@ -645,13 +653,21 @@ async function importTextStyles(
       const resolved = resolveTokenValue(token.value, activeMode.tokensByAlias);
       if (!isRecord(resolved)) continue;
 
+      const fontFamilies = resolved.fontFamilies ?? resolved.fontFamily;
+      const fontFamily = Array.isArray(fontFamilies)
+        ? fontFamilies.find((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        : fontFamilies;
+      const fontSize = resolved.fontSizes ?? resolved.fontSize;
+      const fontWeight = resolved.fontWeights ?? resolved.fontWeight;
+      const lineHeight = resolved.lineHeights ?? resolved.lineHeight;
+
       const typography: IRTypographyStyle = {
         name: token.name,
-        fontFamily: typeof resolved.fontFamily === 'string' ? resolved.fontFamily : undefined,
-        fontSize: resolved.fontSize !== undefined ? String(resolved.fontSize) : undefined,
-        fontWeight: resolved.fontWeight !== undefined ? String(resolved.fontWeight) : undefined,
+        fontFamily: typeof fontFamily === 'string' ? fontFamily : undefined,
+        fontSize: fontSize !== undefined ? String(fontSize) : undefined,
+        fontWeight: fontWeight !== undefined ? String(fontWeight) : undefined,
         fontStyle: typeof resolved.fontStyle === 'string' ? resolved.fontStyle : undefined,
-        lineHeight: resolved.lineHeight !== undefined ? String(resolved.lineHeight) : undefined,
+        lineHeight: lineHeight !== undefined ? String(lineHeight) : undefined,
         letterSpacing: resolved.letterSpacing !== undefined ? String(resolved.letterSpacing) : undefined,
         textTransform: typeof resolved.textCase === 'string' ? resolved.textCase : undefined,
         textDecoration: typeof resolved.textDecoration === 'string' ? resolved.textDecoration : undefined
@@ -668,11 +684,10 @@ async function importTextStyles(
       }
 
       const fieldBindings: Array<[string, string]> = [
-        ['fontFamily', 'fontFamily'],
-        ['fontSize', 'fontSize'],
-        ['fontStyle', 'fontStyle'],
-        ['fontWeight', 'fontWeight'],
-        ['lineHeight', 'lineHeight'],
+        ['fontFamilies', 'fontFamily'],
+        ['fontSizes', 'fontSize'],
+        ['fontWeights', 'fontWeight'],
+        ['lineHeights', 'lineHeight'],
         ['letterSpacing', 'letterSpacing']
       ];
       for (const [field, suffix] of fieldBindings) {
@@ -817,17 +832,28 @@ async function applyNodeBindings(
   }
 
   count += bindPaintArray(figmaNode, 'fills', getVariable(bindings, 'fill', imported.variablesByAlias), warnings);
-  count += bindPaintArray(figmaNode, 'strokes', getVariable(bindings, 'stroke-color', imported.variablesByAlias), warnings);
+  count += bindPaintArray(
+    figmaNode,
+    'strokes',
+    getVariable(bindings, 'strokeColor', imported.variablesByAlias) ||
+      getVariable(bindings, 'stroke-color', imported.variablesByAlias),
+    warnings
+  );
 
   const directFields: Record<string, string> = {
     opacity: 'opacity',
     width: 'width',
     height: 'height',
+    strokeWidth: 'strokeWeight',
     'stroke-width': 'strokeWeight',
     r1: 'topLeftRadius',
     r2: 'topRightRadius',
     r3: 'bottomRightRadius',
     r4: 'bottomLeftRadius',
+    fontFamilies: 'fontFamily',
+    fontSize: 'fontSize',
+    fontWeight: 'fontWeight',
+    letterSpacing: 'letterSpacing',
     'font-family': 'fontFamily',
     'font-size': 'fontSize',
     'font-style': 'fontStyle',
@@ -860,8 +886,10 @@ async function applyNodeBindings(
     ));
   }
 
-  const rowGap = getVariable(bindings, 'row-gap', imported.variablesByAlias);
-  const columnGap = getVariable(bindings, 'column-gap', imported.variablesByAlias);
+  const rowGap = getVariable(bindings, 'rowGap', imported.variablesByAlias) ||
+    getVariable(bindings, 'row-gap', imported.variablesByAlias);
+  const columnGap = getVariable(bindings, 'columnGap', imported.variablesByAlias) ||
+    getVariable(bindings, 'column-gap', imported.variablesByAlias);
   if (figmaNode.type === 'FRAME') {
     const rowIsMainAxis = figmaNode.layoutMode === 'VERTICAL';
     count += Number(bindVariable(figmaNode, 'itemSpacing', rowIsMainAxis ? rowGap : columnGap, warnings));
