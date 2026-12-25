@@ -683,19 +683,25 @@ async function importTextStyles(
         textStylesByAlias.set(alias, style);
       }
 
-      const fieldBindings: Array<[string, string]> = [
-        ['fontFamilies', 'fontFamily'],
-        ['fontSizes', 'fontSize'],
-        ['fontWeight', 'fontWeight'],
-        ['lineHeight', 'lineHeight'],
-        ['letterSpacing', 'letterSpacing']
+      const fieldBindings: Array<[VariableBindableTextField, string[]]> = [
+        ['fontFamily', ['fontFamilies']],
+        ['fontSize', ['fontSizes']],
+        // Penpot's API uses singular field names in some versions, while the
+        // native v1/v2 token export uses fontWeights/lineHeights.
+        ['fontWeight', ['fontWeights', 'fontWeight']],
+        ['lineHeight', ['lineHeights', 'lineHeight']],
+        ['letterSpacing', ['letterSpacing']]
       ];
-      for (const [field, suffix] of fieldBindings) {
-        const variable = variablesByAlias.get(`${token.name}.${suffix}`) ||
-          variablesByAlias.get(`${token.path}.${suffix}`);
+      for (const [field, suffixes] of fieldBindings) {
+        const variable = suffixes
+          .map(suffix =>
+            variablesByAlias.get(`${token.name}.${suffix}`) ||
+            variablesByAlias.get(`${token.path}.${suffix}`)
+          )
+          .find(Boolean);
         if (!variable) continue;
         try {
-          style.setBoundVariable(field as VariableBindableTextField, variable);
+          style.setBoundVariable(field, variable);
         } catch (error) {
           warnings.push(`Could not bind ${field} on text style "${styleName}": ${String(error)}`);
         }
