@@ -71,6 +71,75 @@ const rawTokens = {
 };
 
 const designSystem = parsePenpotDesignTokens(rawTokens);
+
+const nativePenpotExport = {
+  Investments: {
+    color: {
+      background: { $value: '#eef3ea', $type: 'color' },
+      surface: { $value: '#ffffff', $type: 'color' }
+    },
+    typography: {
+      body: {
+        $value: {
+          fontFamilies: ['Golos Text', 'sans-serif'],
+          fontSizes: '17',
+          fontWeight: '400',
+          lineHeight: '1.55',
+          letterSpacing: '0',
+          textCase: 'none',
+          textDecoration: 'none'
+        },
+        $type: 'typography'
+      }
+    },
+    radius: {
+      card: { $value: '24', $type: 'borderRadius' }
+    }
+  },
+  'Dark Theme': {
+    color: {
+      background: { $value: '#10121a', $type: 'color' },
+      surface: { $value: '#191d28', $type: 'color' }
+    }
+  },
+  $themes: [
+    {
+      id: 'theme-light',
+      name: 'Light',
+      group: 'Color scheme',
+      selectedTokenSets: { Investments: 'enabled' }
+    },
+    {
+      id: 'theme-dark',
+      name: 'Dark',
+      group: 'Color scheme',
+      selectedTokenSets: { Investments: 'enabled', 'Dark Theme': 'enabled' }
+    }
+  ],
+  $metadata: {
+    tokenSetOrder: ['Investments', 'Dark Theme'],
+    activeThemes: ['Color scheme/Dark'],
+    activeSets: ['Investments', 'Dark Theme']
+  }
+};
+
+const nativeDesignSystem = parsePenpotDesignTokens(nativePenpotExport);
+assert.deepEqual(nativeDesignSystem.tokenSets.map(set => set.key), ['Investments', 'Dark Theme']);
+assert.equal(nativeDesignSystem.tokenSets[0].tokens.length, 4);
+assert.equal(nativeDesignSystem.tokenSets[1].tokens.length, 2);
+assert.deepEqual(nativeDesignSystem.activeThemes, ['Color scheme/Dark']);
+
+const nativeBackground = nativeDesignSystem.tokenSets[0].tokens.find(token => token.path === 'color.background');
+assert.equal(nativeBackground?.type, 'color');
+assert.equal(nativeBackground?.value, '#eef3ea');
+
+const nativeTypography = nativeDesignSystem.tokenSets[0].tokens.find(token => token.path === 'typography.body');
+assert.equal(nativeTypography?.type, 'typography');
+assert.deepEqual(nativeTypography?.value.fontFamilies, ['Golos Text', 'sans-serif']);
+
+const nativeDarkTheme = nativeDesignSystem.themes.find(theme => theme.key === 'Color scheme/Dark');
+assert.deepEqual(nativeDarkTheme?.sets, ['Investments', 'Dark Theme']);
+
 assert.equal(designSystem.tokenSets.length, 2);
 assert.equal(designSystem.themes.length, 2);
 assert.deepEqual(designSystem.activeThemes, ['light']);
