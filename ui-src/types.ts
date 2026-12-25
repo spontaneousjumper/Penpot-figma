@@ -59,6 +59,7 @@ export interface PenpotStats {
   themeCount?: number;
   typographyStyleCount?: number;
   shapeTokenBindingCount?: number;
+  flowCount?: number;
 }
 
 export interface PenpotDesignToken {
@@ -131,5 +132,8 @@ export type SandboxMessage =
       variablesCreated: number;
       textStylesCreated: number;
       tokenBindingsApplied: number;
+      interactionsConnected: number;
+      interactionsSkipped: number;
+      flowStartingPointsCreated: number;
     }
   | { type: 'IMPORT_ERROR'; error: string };
