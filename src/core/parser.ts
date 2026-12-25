@@ -73,7 +73,12 @@ function parsePageToIR(page: ParsedPage): IRPageNode {
     id: page.id,
     name: page.name,
     index: page.index,
-    children
+    children,
+    flows: (page.flows || []).map(flow => ({
+      id: flow.id,
+      name: flow.name,
+      startingFrame: flow.startingFrame
+    }))
   };
 }
 
@@ -823,9 +828,8 @@ function parseInteractions(rawInteractions?: any[]): IRInteraction[] {
     }
 
     const rawDelay = Number(it.delay ?? it.timeout);
-    const timeout = Number.isFinite(rawDelay) && rawDelay > 0
-      ? (rawDelay > 10 ? rawDelay / 1000 : rawDelay)
-      : undefined;
+    // Figma's AFTER_TIMEOUT trigger uses milliseconds.
+    const timeout = Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : undefined;
 
     const rawOverlayPosition = String(it.overlayPosType ?? 'center').toLowerCase().replace(/_/g, '-');
     const overlayPositionMap: Record<string, NonNullable<IRInteraction['overlay']>['position']> = {
