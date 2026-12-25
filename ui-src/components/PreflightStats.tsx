@@ -121,8 +121,8 @@ export const PreflightStats: React.FC<PreflightStatsProps> = ({
             <span className="stat-label">Flow Starting Points</span>
           </div>
           <div className="stat-card">
-            <span className="stat-val">{stats.shapeCount ? '—' : 0}</span>
-            <span className="stat-label">Connections loaded after render</span>
+            <span className="stat-val">{stats.interactionCount ?? 0}</span>
+            <span className="stat-label">Prototype Interactions</span>
           </div>
         </div>
       </div>
