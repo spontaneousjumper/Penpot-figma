@@ -221,10 +221,14 @@ export async function renderIRDocumentToFigma(
             await (item.figmaNode as any).setReactionsAsync(figmaReactions);
             interactionsConnected += figmaReactions.length;
           } catch (e: any) {
+            interactionsSkipped += figmaReactions.length;
             console.warn(`[Penpot Importer] Failed to set reactions on "${item.figmaNode.name}":`, e.message);
             warnings.push(`Interaction error on "${item.figmaNode.name}": ${e.message}`);
           }
         }
+      } else {
+        interactionsSkipped += item.interactions.length;
+        warnings.push(`Cannot attach prototype interactions to "${item.figmaNode.name}" because Figma does not support reactions on this node type.`);
       }
     }
     console.log(`[Penpot Importer] ✓ Connected ${interactionsConnected} prototype interaction(s); skipped ${interactionsSkipped}; restored ${flowStartingPointsCreated} flow starting point(s)`);
