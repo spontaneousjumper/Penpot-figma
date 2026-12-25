@@ -358,7 +358,8 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     tokenSetCount: designSystem.tokenSets.length,
     themeCount: designSystem.themes.length,
     typographyStyleCount: designSystem.typographies.length,
-    shapeTokenBindingCount
+    shapeTokenBindingCount,
+    flowCount: pages.reduce((sum, page) => sum + (page.flows?.length || 0), 0)
   };
 
   return {
