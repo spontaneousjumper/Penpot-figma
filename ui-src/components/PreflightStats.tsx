@@ -9,6 +9,14 @@ interface PreflightStatsProps {
   importProgress?: { current: number; total: number; message: string };
   importSuccess?: boolean;
   warnings?: string[];
+  importResult?: {
+    variablesCreated: number;
+    textStylesCreated: number;
+    tokenBindingsApplied: number;
+    interactionsConnected: number;
+    interactionsSkipped: number;
+    flowStartingPointsCreated: number;
+  };
 }
 
 export const PreflightStats: React.FC<PreflightStatsProps> = ({
@@ -18,7 +26,8 @@ export const PreflightStats: React.FC<PreflightStatsProps> = ({
   isImporting,
   importProgress,
   importSuccess,
-  warnings = []
+  warnings = [],
+  importResult
 }) => {
   const { stats } = file;
   const [showAllFonts, setShowAllFonts] = useState(false);
@@ -46,7 +55,8 @@ export const PreflightStats: React.FC<PreflightStatsProps> = ({
           <div className="success-content">
             <h3 className="success-title">Successfully Imported to Figma!</h3>
             <p className="success-desc">
-              Created {stats.boardCount} {stats.boardCount === 1 ? 'board' : 'boards'} with {stats.shapeCount} vector layers directly on your active canvas.
+              Created {stats.boardCount} {stats.boardCount === 1 ? 'board' : 'boards'} and {stats.shapeCount} layers.
+              {importResult && ` Created ${importResult.variablesCreated} Variables and ${importResult.textStylesCreated} Text Styles; applied ${importResult.tokenBindingsApplied} token bindings; connected ${importResult.interactionsConnected} prototype links; skipped ${importResult.interactionsSkipped}; restored ${importResult.flowStartingPointsCreated} flow starting points.`}
             </p>
           </div>
         </div>
@@ -99,6 +109,46 @@ export const PreflightStats: React.FC<PreflightStatsProps> = ({
           <div className="stat-card">
             <span className="stat-val">{stats.imageAssetCount}</span>
             <span className="stat-label">Embedded Images</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="stats-section">
+        <h4 className="section-title">Prototype Interactions</h4>
+        <div className="stats-grid">
+          <div className="stat-card">
+            <span className="stat-val">{stats.flowCount ?? 0}</span>
+            <span className="stat-label">Flow Starting Points</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-val">{stats.interactionCount ?? 0}</span>
+            <span className="stat-label">Prototype Interactions</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="stats-section">
+        <h4 className="section-title">Design Tokens &amp; Typography</h4>
+        <div className="stats-grid">
+          <div className="stat-card">
+            <span className="stat-val">{stats.designTokenCount ?? 0}</span>
+            <span className="stat-label">Design Tokens</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-val">{stats.tokenSetCount ?? 0}</span>
+            <span className="stat-label">Token Sets</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-val">{stats.themeCount ?? 0}</span>
+            <span className="stat-label">Themes</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-val">{stats.typographyStyleCount ?? 0}</span>
+            <span className="stat-label">Typography Styles</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-val">{stats.shapeTokenBindingCount ?? 0}</span>
+            <span className="stat-label">Applied Token References</span>
           </div>
         </div>
       </div>

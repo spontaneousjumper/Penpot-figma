@@ -27,8 +27,25 @@ export function parsePenpotToIR(parsedFile: PenpotParsedFile): IRDocument {
   return {
     name: parsedFile.name,
     pages,
-    mediaAssets: parsedFile.mediaAssets
+    mediaAssets: parsedFile.mediaAssets,
+    designSystem: parsedFile.designSystem
+      ? {
+          tokenSets: parsedFile.designSystem.tokenSets,
+          themes: parsedFile.designSystem.themes,
+          activeThemes: parsedFile.designSystem.activeThemes,
+          typographies: parsedFile.designSystem.typographies
+        }
+      : undefined
   };
+}
+
+function parseAppliedTokens(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0);
+
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function parsePageToIR(page: ParsedPage): IRPageNode {
@@ -56,7 +73,12 @@ function parsePageToIR(page: ParsedPage): IRPageNode {
     id: page.id,
     name: page.name,
     index: page.index,
-    children
+    children,
+    flows: (page.flows || []).map(flow => ({
+      id: flow.id,
+      name: flow.name,
+      startingFrame: flow.startingFrame
+    }))
   };
 }
 
@@ -95,6 +117,7 @@ function parseShapeToIR(
     locked: raw.locked === true,
     effects,
     interactions,
+    appliedTokens: parseAppliedTokens(raw.appliedTokens),
     layoutPositioning,
     layoutAlign,
     layoutGrow
@@ -493,6 +516,8 @@ function extractTextMetadata(raw: PenpotShapeRaw): {
   fills: IRFill[];
   lineHeight?: number;
   letterSpacing?: number;
+  textCase?: 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED';
+  textDecoration?: 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH';
 } {
   let characters = typeof raw.characters === 'string' ? raw.characters : '';
   let fontFamily = raw.fontFamily || '';
@@ -504,6 +529,8 @@ function extractTextMetadata(raw: PenpotShapeRaw): {
   let fills: IRFill[] = [];
   let lineHeight: number | undefined = parseLineHeightToPx(raw.lineHeight, fontSize);
   let letterSpacing: number | undefined = raw.letterSpacing ? parseDimension(raw.letterSpacing) : undefined;
+  const textCase = parsePenpotTextCase(raw.textTransform);
+  const textDecoration = parsePenpotTextDecoration(raw.textDecoration);
 
   // Horizontal align
   const hAlign = (raw.textAlign || raw.align || '').toLowerCase();
@@ -578,8 +605,40 @@ function extractTextMetadata(raw: PenpotShapeRaw): {
     textAutoResize,
     fills,
     lineHeight,
-    letterSpacing
+    letterSpacing,
+    textCase,
+    textDecoration
   };
+}
+
+function parsePenpotTextCase(value: unknown):
+  | 'ORIGINAL' | 'UPPER' | 'LOWER' | 'TITLE' | 'SMALL_CAPS' | 'SMALL_CAPS_FORCED'
+  | undefined {
+  if (typeof value !== 'string') return undefined;
+  switch (value.toLowerCase()) {
+    case 'uppercase': return 'UPPER';
+    case 'lowercase': return 'LOWER';
+    case 'capitalize': return 'TITLE';
+    case 'small-caps': return 'SMALL_CAPS';
+    case 'small-caps-forced': return 'SMALL_CAPS_FORCED';
+    case 'none':
+    case 'original': return 'ORIGINAL';
+    default: return undefined;
+  }
+}
+
+function parsePenpotTextDecoration(value: unknown):
+  | 'NONE' | 'UNDERLINE' | 'STRIKETHROUGH'
+  | undefined {
+  if (typeof value !== 'string') return undefined;
+  switch (value.toLowerCase().replace(/[-_ ]/g, '')) {
+    case 'none': return 'NONE';
+    case 'underline': return 'UNDERLINE';
+    case 'line-through':
+    case 'linethrough':
+    case 'strikethrough': return 'STRIKETHROUGH';
+    default: return undefined;
+  }
 }
 
 function traverseContentTree(
@@ -693,42 +752,110 @@ function parseFlexLayout(raw: any): {
 }
 
 function parseInteractions(rawInteractions?: any[]): IRInteraction[] {
-  if (!Array.isArray(rawInteractions) || rawInteractions.length === 0) {
-    return [];
-  }
+  if (!Array.isArray(rawInteractions) || rawInteractions.length === 0) return [];
 
   const result: IRInteraction[] = [];
   for (const it of rawInteractions) {
-    if (!it) continue;
+    if (!it || typeof it !== 'object') continue;
 
-    let trigger: 'ON_CLICK' | 'ON_HOVER' | 'ON_PRESS' | 'ON_DRAG' | 'AFTER_TIMEOUT' = 'ON_CLICK';
-    const ev = (it.eventType || '').toLowerCase();
-    if (ev === 'hover' || ev === 'mouse-enter') trigger = 'ON_HOVER';
-    else if (ev === 'mouse-press' || ev === 'press') trigger = 'ON_PRESS';
-    else if (ev === 'drag') trigger = 'ON_DRAG';
-    else if (ev === 'after-delay' || ev === 'delay') trigger = 'AFTER_TIMEOUT';
+    const eventType = String(it.eventType ?? it.trigger?.type ?? '').toLowerCase();
+    let trigger: IRInteraction['trigger'] = 'ON_CLICK';
+    if (['hover', 'mouse-enter', 'on_hover'].includes(eventType)) trigger = 'ON_HOVER';
+    else if (['mouse-press', 'press', 'on_press'].includes(eventType)) trigger = 'ON_PRESS';
+    else if (['drag', 'on_drag'].includes(eventType)) trigger = 'ON_DRAG';
+    else if (['after-delay', 'delay', 'after_timeout'].includes(eventType)) trigger = 'AFTER_TIMEOUT';
 
-    let actionType: 'NAVIGATE' | 'OVERLAY' | 'BACK' | 'URL' = 'NAVIGATE';
-    const act = (it.actionType || '').toLowerCase();
-    if (act === 'open-overlay' || act === 'toggle-overlay' || act === 'overlay') {
-      actionType = 'OVERLAY';
-    } else if (act === 'back' || act === 'close-overlay' || act === 'prev-artboard' || act === 'close') {
-      actionType = 'BACK';
-    } else if (act === 'url' || act === 'open-url') {
-      actionType = 'URL';
+    const actionName = String(it.actionType ?? it.action?.type ?? '').toLowerCase();
+    let actionType: IRInteraction['actionType'] = 'NAVIGATE';
+    if (['open-overlay', 'toggle-overlay', 'overlay'].includes(actionName)) actionType = 'OVERLAY';
+    else if (['back', 'close-overlay', 'prev-artboard', 'close'].includes(actionName)) actionType = 'BACK';
+    else if (['url', 'open-url'].includes(actionName)) actionType = 'URL';
+
+    const destinationId =
+      (typeof it.destination === 'string' && it.destination) ||
+      (typeof it.destinationId === 'string' && it.destinationId) ||
+      (typeof it.action?.destinationId === 'string' && it.action.destinationId) ||
+      undefined;
+    const url =
+      (typeof it.url === 'string' && it.url) ||
+      (typeof it.action?.url === 'string' && it.action.url) ||
+      undefined;
+
+    const rawAnimation = it.animation ?? it.transition;
+    let transition: IRInteraction['transition'];
+    if (rawAnimation && typeof rawAnimation === 'object') {
+      const rawType = String(rawAnimation.animationType ?? rawAnimation.type ?? '').toLowerCase();
+      const directionValue = String(rawAnimation.direction ?? '').toUpperCase();
+      const direction = ['LEFT', 'RIGHT', 'TOP', 'BOTTOM'].includes(directionValue)
+        ? directionValue as NonNullable<IRInteraction['transition']>['direction']
+        : undefined;
+      const transitionTypes: Record<string, NonNullable<IRInteraction['transition']>['type']> = {
+        dissolve: 'DISSOLVE',
+        smart: 'SMART_ANIMATE',
+        'smart-animate': 'SMART_ANIMATE',
+        smart_animate: 'SMART_ANIMATE',
+        push: 'PUSH',
+        'move-in': 'MOVE_IN',
+        'move-out': 'MOVE_OUT',
+        'slide-in': 'SLIDE_IN',
+        'slide-out': 'SLIDE_OUT'
+      };
+      const type = transitionTypes[rawType];
+      if (type) {
+        const durationValue = Number(rawAnimation.duration ?? 300);
+        const duration = Number.isFinite(durationValue)
+          ? (durationValue > 10 ? durationValue / 1000 : durationValue)
+          : 0.3;
+        const rawEasing = String(rawAnimation.easing ?? 'ease-in-out').toLowerCase();
+        const easingMap: Record<string, NonNullable<IRInteraction['transition']>['easing']> = {
+          linear: 'LINEAR',
+          ease: 'EASE_IN_AND_OUT',
+          'ease-in-out': 'EASE_IN_AND_OUT',
+          'ease-in': 'EASE_IN',
+          'ease-out': 'EASE_OUT',
+          'ease-in-back': 'EASE_IN_BACK',
+          'ease-out-back': 'EASE_OUT_BACK',
+          'ease-in-out-back': 'EASE_IN_AND_OUT_BACK'
+        };
+        transition = {
+          type,
+          duration,
+          easing: easingMap[rawEasing] || 'EASE_IN_AND_OUT',
+          direction,
+          matchLayers: ['PUSH', 'MOVE_IN', 'MOVE_OUT', 'SLIDE_IN', 'SLIDE_OUT'].includes(type)
+        };
+      }
     }
+
+    const rawDelay = Number(it.delay ?? it.timeout);
+    // Figma's AFTER_TIMEOUT trigger uses milliseconds.
+    const timeout = Number.isFinite(rawDelay) && rawDelay > 0 ? rawDelay : undefined;
+
+    const rawOverlayPosition = String(it.overlayPosType ?? 'center').toLowerCase().replace(/_/g, '-');
+    const overlayPositionMap: Record<string, NonNullable<IRInteraction['overlay']>['position']> = {
+      center: 'CENTER',
+      'top-left': 'TOP_LEFT',
+      'top-center': 'TOP_CENTER',
+      'top-right': 'TOP_RIGHT',
+      'bottom-left': 'BOTTOM_LEFT',
+      'bottom-center': 'BOTTOM_CENTER',
+      'bottom-right': 'BOTTOM_RIGHT',
+      manual: 'MANUAL'
+    };
 
     result.push({
       trigger,
-      timeout: it.timeout ?? (it.delay ? it.delay : undefined),
+      timeout,
       actionType,
-      destinationId: it.destination,
-      url: it.url,
+      destinationId,
+      url,
       preserveScroll: it.preserveScroll === true,
-      transition: it.transition ? {
-        type: it.transition.type === 'smart' ? 'SMART_ANIMATE' : 'DISSOLVE',
-        duration: (it.transition.duration ?? 300) / 1000
-      } : undefined
+      overlay: actionType === 'OVERLAY' ? {
+        position: overlayPositionMap[rawOverlayPosition] || 'CENTER',
+        background: it.backgroundOverlay === true,
+        closeOnClickOutside: it.closeClickOutside === true
+      } : undefined,
+      transition
     });
   }
 

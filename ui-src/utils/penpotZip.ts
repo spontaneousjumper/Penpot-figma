@@ -1,5 +1,14 @@
 import JSZip from 'jszip';
-import type { PenpotParsedFile, ParsedPage, PenpotShapeRaw, PenpotStats } from '../types';
+import { decompress as decompressZstd } from 'fzstd';
+import type {
+  PenpotParsedFile,
+  ParsedPage,
+  PenpotShapeRaw,
+  PenpotStats,
+  PenpotDesignSystem,
+  PenpotTypography
+} from '../types';
+import { parsePenpotDesignTokens } from '../../src/core/designTokens';
 
 export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotParsedFile> {
   const zip = await JSZip.loadAsync(fileBuffer);
@@ -66,75 +75,206 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
 
     let pageName = 'Page';
     let pageIndex = 0;
+    let pageMetadata: Record<string, unknown> = {};
 
     try {
       const pageFile = zip.file(pageFilePath);
       if (pageFile) {
         const pageText = await pageFile.async('string');
-        const pageJson = JSON.parse(pageText);
-        if (pageJson.name) pageName = pageJson.name;
-        if (typeof pageJson.index === 'number') pageIndex = pageJson.index;
+        pageMetadata = JSON.parse(pageText);
+        if (typeof pageMetadata.name === 'string') pageName = pageMetadata.name;
+        if (typeof pageMetadata.index === 'number') pageIndex = pageMetadata.index;
       }
     } catch (e) {
       console.warn(`Could not read page metadata for ${pageId}`, e);
     }
 
-    // Now gather all shapes for this page: files/<fileId>/pages/<pageId>/<shapeId>.json
+    // Version 1 stores one JSON file per shape. Versions 2/3 store JSONL
+    // chunks of [shape-id, shape-data] pairs; v3 may use Zstandard frames.
     const shapeDirPrefix = pageFilePath.replace(/\.json$/, '/');
-    const shapeFiles = Object.keys(zip.files).filter(
-      p => p.startsWith(shapeDirPrefix) && p.endsWith('.json')
-    );
-
     const shapes: Record<string, PenpotShapeRaw> = {};
     let rootShapes: string[] = [];
 
-    for (const shapePath of shapeFiles) {
-      const shapeFile = zip.file(shapePath);
-      if (!shapeFile) continue;
+    const registerShape = (shapeId: string, rawShape: unknown): void => {
+      if (!rawShape || typeof rawShape !== 'object' || Array.isArray(rawShape)) return;
+      const shapeJson = { ...(rawShape as Record<string, unknown>), id: shapeId } as PenpotShapeRaw;
 
-      try {
-        const shapeText = await shapeFile.async('string');
-        const shapeJson: PenpotShapeRaw = JSON.parse(shapeText);
-        if (!shapeJson || !shapeJson.id) continue;
+      // The synthetic root object only carries the top-level shape IDs.
+      if (shapeId === '00000000-0000-0000-0000-000000000000') {
+        if (Array.isArray(shapeJson.shapes)) rootShapes = shapeJson.shapes;
+        return;
+      }
 
-        // Is this the root frame?
-        if (shapeJson.id === '00000000-0000-0000-0000-000000000000') {
-          if (Array.isArray(shapeJson.shapes)) {
-            rootShapes = shapeJson.shapes;
-          }
-        } else {
-          shapes[shapeJson.id] = shapeJson;
+      shapes[shapeId] = shapeJson;
+      const type = shapeJson.type;
+      if (type === 'frame') boardCount++;
+      else if (type === 'rect') rectCount++;
+      else if (type === 'circle') circleCount++;
+      else if (type === 'path') pathCount++;
+      else if (type === 'text') {
+        textCount++;
+        extractFonts(shapeJson, distinctFonts);
+      } else if (type === 'group') groupCount++;
+      else if (type === 'component' || type === 'instance') componentCount++;
+    };
 
-          // Categorize shape types for stats
-          const type = shapeJson.type;
-          if (type === 'frame') boardCount++;
-          else if (type === 'rect') rectCount++;
-          else if (type === 'circle') circleCount++;
-          else if (type === 'path') pathCount++;
-          else if (type === 'text') {
-            textCount++;
-            extractFonts(shapeJson, distinctFonts);
-          } else if (type === 'group') groupCount++;
-          else if (type === 'component' || type === 'instance') componentCount++;
+    if (typeof pageMetadata.chunks === 'number') {
+      const chunkPrefix = `${shapeDirPrefix}chunks/`;
+      const chunkPaths = Object.keys(zip.files)
+        .filter(path => path.startsWith(chunkPrefix) && /\.json(?:\.zstd)?$/i.test(path) && !zip.files[path].dir)
+        .sort((a, b) => {
+          const ai = Number(a.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
+          const bi = Number(b.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
+          return ai - bi;
+        });
+
+      for (let index = 0; index < pageMetadata.chunks; index++) {
+        const chunkPath = chunkPaths.find(path =>
+          Number(path.slice(chunkPrefix.length).match(/^(\d+)/)?.[1]) === index
+        );
+        if (!chunkPath) {
+          console.warn(`Missing Penpot page chunk ${index} for page ${pageId}`);
+          continue;
         }
-      } catch (e) {
-        console.warn(`Error reading shape ${shapePath}`, e);
+
+        try {
+          const chunkText = await readZipEntryText(zip, chunkPath);
+          parsePackedShapeChunk(chunkText, registerShape);
+        } catch (e) {
+          console.warn(`Could not read Penpot page chunk: ${chunkPath}`, e);
+        }
+      }
+    } else {
+      const shapeFiles = Object.keys(zip.files).filter(
+        p => p.startsWith(shapeDirPrefix) &&
+          p.endsWith('.json') &&
+          !p.includes('/chunks/') &&
+          !zip.files[p].dir
+      );
+
+      for (const shapePath of shapeFiles) {
+        try {
+          const shapeText = await readZipEntryText(zip, shapePath);
+          const shapeJson = JSON.parse(shapeText);
+          const shapeId = shapeJson?.id || shapePath.slice(shapeDirPrefix.length).replace(/\.json$/, '');
+          registerShape(shapeId, shapeJson);
+        } catch (e) {
+          console.warn(`Error reading shape ${shapePath}`, e);
+        }
       }
     }
+
+    const rawFlows = pageMetadata.flows && typeof pageMetadata.flows === 'object'
+      ? Object.values(pageMetadata.flows as Record<string, unknown>)
+      : [];
+    const flows = rawFlows
+      .filter((flow): flow is Record<string, unknown> =>
+        flow !== null && typeof flow === 'object' && !Array.isArray(flow)
+      )
+      .filter(flow =>
+        typeof flow.id === 'string' &&
+        typeof flow.startingFrame === 'string'
+      )
+      .map(flow => ({
+        id: flow.id as string,
+        name: typeof flow.name === 'string' ? flow.name : 'Flow',
+        startingFrame: flow.startingFrame as string
+      }));
 
     pages.push({
       id: pageId,
       name: pageName,
       index: pageIndex,
       rootShapes,
-      shapes
+      shapes,
+      flows
     });
   }
 
   // Sort pages by index
   pages.sort((a, b) => a.index - b.index);
 
-  // 4. Gather media assets (images)
+  // 4. Read the file-level design system: tokens and library typography styles.
+  const designSystem: PenpotDesignSystem = {
+    tokenSets: [],
+    themes: [],
+    activeThemes: [],
+    typographies: []
+  };
+
+  if (fileId) {
+    const tokenFile = zip.file(`files/${fileId}/tokens.json`);
+    if (tokenFile) {
+      try {
+        const tokenJson = JSON.parse(await tokenFile.async('string'));
+        Object.assign(designSystem, parsePenpotDesignTokens(tokenJson));
+      } catch (e) {
+        console.warn('Could not read Penpot design tokens', e);
+      }
+    }
+
+    // Version 2/3 archives pack library typographies in a collection.
+    // Version 1 archives store one JSON file per typography.
+    const packedTypographyPath = `files/${fileId}/typographies.json`;
+    const packedTypographyFile = zip.file(packedTypographyPath);
+    if (packedTypographyFile) {
+      try {
+        const packedText = await packedTypographyFile.async('string');
+        const packedJson = JSON.parse(packedText);
+        if (packedJson && typeof packedJson.chunks === 'number') {
+          const chunkPrefix = `files/${fileId}/typographies/chunks/`;
+          const chunkPaths = Object.keys(zip.files)
+            .filter(path => path.startsWith(chunkPrefix) && /\.json(?:\.zstd)?$/i.test(path) && !zip.files[path].dir)
+            .sort((a, b) => {
+              const ai = Number(a.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
+              const bi = Number(b.slice(chunkPrefix.length).match(/^(\d+)/)?.[1] ?? 0);
+              return ai - bi;
+            });
+
+          for (let index = 0; index < packedJson.chunks; index++) {
+            const chunkPath = chunkPaths.find(path =>
+              Number(path.slice(chunkPrefix.length).match(/^(\d+)/)?.[1]) === index
+            );
+            if (!chunkPath) {
+              console.warn(`Missing Penpot typography chunk ${index}`);
+              continue;
+            }
+
+            try {
+              const chunkText = await readZipEntryText(zip, chunkPath);
+              parsePackedTypographyChunk(chunkText, designSystem.typographies);
+            } catch (e) {
+              console.warn(`Could not read Penpot typography chunk: ${chunkPath}`, e);
+            }
+          }
+        } else {
+          collectTypographyRecords(packedJson, designSystem.typographies);
+        }
+      } catch (e) {
+        console.warn('Could not read packed Penpot typography collection', e);
+      }
+    }
+
+    // Read legacy per-typography entries as well (version 1).
+    const typographyPrefix = `files/${fileId}/typographies/`;
+    const typographyFiles = Object.keys(zip.files).filter(
+      path => path.startsWith(typographyPrefix) &&
+        /[^/]+\\.json$/i.test(path) &&
+        !path.includes('/chunks/') &&
+        !zip.files[path].dir
+    );
+
+    for (const typographyPath of typographyFiles) {
+      try {
+        const rawTypography = JSON.parse(await readZipEntryText(zip, typographyPath));
+        collectTypographyRecords(rawTypography, designSystem.typographies, typographyPath);
+      } catch (e) {
+        console.warn(`Could not read Penpot typography style: ${typographyPath}`, e);
+      }
+    }
+  }
+
+  // 5. Gather media assets (images)
   const mediaAssets: Record<string, { name: string; type: string; base64?: string }> = {};
 
   // First, parse media object metadata files: files/<fileId>/media/<mediaObjectId>.json
@@ -194,6 +334,14 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
 
   const totalShapes = rectCount + circleCount + pathCount + textCount + groupCount + boardCount + componentCount;
 
+  const designTokenCount = designSystem.tokenSets.reduce((sum, set) => sum + set.tokens.length, 0);
+  const shapeTokenBindingCount = pages.reduce((sum, page) => {
+    return sum + Object.values(page.shapes).reduce((shapeSum, shape) => {
+      const bindings = shape.appliedTokens;
+      return shapeSum + (bindings && typeof bindings === 'object' ? Object.keys(bindings).length : 0);
+    }, 0);
+  }, 0);
+
   const stats: PenpotStats = {
     pageCount: pages.length,
     boardCount,
@@ -205,7 +353,18 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     groupCount,
     componentCount,
     distinctFonts: Array.from(distinctFonts).sort(),
-    imageAssetCount: Object.keys(mediaAssets).length
+    imageAssetCount: Object.keys(mediaAssets).length,
+    designTokenCount,
+    tokenSetCount: designSystem.tokenSets.length,
+    themeCount: designSystem.themes.length,
+    typographyStyleCount: designSystem.typographies.length,
+    shapeTokenBindingCount,
+    flowCount: pages.reduce((sum, page) => sum + (page.flows?.length || 0), 0),
+    interactionCount: pages.reduce((sum, page) =>
+      sum + Object.values(page.shapes).reduce((pageSum, shape) =>
+        pageSum + (Array.isArray(shape.interactions) ? shape.interactions.length : 0), 0
+      ), 0
+    )
   };
 
   return {
@@ -213,7 +372,8 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     version: manifest?.version || 1,
     pages,
     stats,
-    mediaAssets
+    mediaAssets,
+    designSystem
   };
 }
 
@@ -235,5 +395,100 @@ function traverseContentForFonts(children: any[], fontsSet: Set<string>): void {
     if (child.children && Array.isArray(child.children)) {
       traverseContentForFonts(child.children, fontsSet);
     }
+  }
+}
+
+
+/**
+ * Reads plain JSON entries and, where the browser supports it, Zstandard
+ * compressed chunks used by current Penpot v3 archives.
+ */
+async function readZipEntryText(zip: JSZip, path: string): Promise<string> {
+  const file = zip.file(path);
+  if (!file) throw new Error(`ZIP entry not found: ${path}`);
+
+  const bytes = await file.async('uint8array');
+  if (!path.toLowerCase().endsWith('.zstd')) {
+    return new TextDecoder().decode(bytes);
+  }
+
+  // Figma's embedded Chromium does not consistently expose Zstandard through
+  // DecompressionStream. fzstd is a small, pure-JS decoder with no runtime APIs.
+  const decompressed = decompressZstd(bytes);
+  return new TextDecoder().decode(decompressed);
+}
+
+function collectTypographyRecords(
+  value: unknown,
+  output: PenpotTypography[],
+  fallbackPath?: string
+): void {
+  if (Array.isArray(value)) {
+    if (value.length === 2 && typeof value[0] === 'string' &&
+        value[1] !== null && typeof value[1] === 'object' && !Array.isArray(value[1])) {
+      const entry = value[1] as PenpotTypography;
+      appendTypography(entry, output, typeof entry.id === 'string' ? entry.id : value[0]);
+      return;
+    }
+    for (const item of value) collectTypographyRecords(item, output, fallbackPath);
+    return;
+  }
+
+  if (!value || typeof value !== 'object') return;
+  const record = value as Record<string, unknown>;
+  if (typeof record.name === 'string' || typeof record.id === 'string') {
+    appendTypography(record as PenpotTypography, output, fallbackPath);
+    return;
+  }
+
+  for (const [id, child] of Object.entries(record)) {
+    collectTypographyRecords(child, output, id);
+  }
+}
+
+function appendTypography(
+  typography: PenpotTypography,
+  output: PenpotTypography[],
+  fallbackId?: string
+): void {
+  const id = typeof typography.id === 'string' ? typography.id : fallbackId;
+  const name = typeof typography.name === 'string'
+    ? typography.name
+    : id || 'Typography';
+
+  if (id && output.some(existing => existing.id === id)) return;
+  output.push({ ...typography, id, name });
+}
+
+function parsePackedTypographyChunk(text: string, output: PenpotTypography[]): void {
+  const trimmed = text.trim();
+  if (!trimmed) return;
+
+  // Packed Penpot collections use a JSON [key, value] tuple per line.
+  const lines = trimmed.split(/\r?\n/);
+  if (lines.length > 1) {
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      collectTypographyRecords(JSON.parse(line), output);
+    }
+    return;
+  }
+
+  collectTypographyRecords(JSON.parse(trimmed), output);
+}
+
+
+function parsePackedShapeChunk(
+  text: string,
+  onShape: (id: string, shape: unknown) => void
+): void {
+  const lines = text.trim().split(/\r?\n/);
+  for (const line of lines) {
+    if (!line.trim()) continue;
+    const entry = JSON.parse(line);
+    if (!Array.isArray(entry) || entry.length < 2 || typeof entry[0] !== 'string') {
+      throw new Error('Invalid Penpot page chunk entry; expected [id, shape] JSONL tuple.');
+    }
+    onShape(entry[0], entry[1]);
   }
 }

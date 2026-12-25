@@ -15,6 +15,10 @@ import type {
   IRInteraction
 } from '../core/ir';
 import { getFigmaFontCandidates } from '../core/font';
+import {
+  importDesignSystemToFigma,
+  applyImportedDesignTokens
+} from './designSystemImporter';
 
 let currentMediaAssets: Record<string, { name: string; type: string; base64?: string }> = {};
 const imageHashCache = new Map<string, string>();
@@ -24,6 +28,12 @@ export interface RenderResult {
   boardsCreated: number;
   warnings: string[];
   textLogs: string[];
+  variablesCreated: number;
+  textStylesCreated: number;
+  tokenBindingsApplied: number;
+  interactionsConnected: number;
+  interactionsSkipped: number;
+  flowStartingPointsCreated: number;
 }
 
 export async function renderIRDocumentToFigma(
@@ -34,14 +44,24 @@ export async function renderIRDocumentToFigma(
   imageHashCache.clear();
 
   const nodeMap = new Map<string, SceneNode>();
+  const pageNodeMap = new Map<string, PageNode>();
   const pendingInteractions: { figmaNode: SceneNode; interactions: IRInteraction[] }[] = [];
 
   let nodesCreated = 0;
   let boardsCreated = 0;
+  let interactionsConnected = 0;
+  let interactionsSkipped = 0;
+  let flowStartingPointsCreated = 0;
   const warnings: string[] = [];
   const textLogs: string[] = [];
 
   const createdTopLevelNodes: SceneNode[] = [];
+
+  // Import the Penpot design system before creating visual nodes so all
+  // imported layers can bind to the Variables and Text Styles.
+  const designSystemImport = doc.designSystem
+    ? await importDesignSystemToFigma(doc.designSystem, doc.name, warnings)
+    : undefined;
 
   // Count total nodes for progress tracking
   let totalNodesToRender = 0;
@@ -64,6 +84,8 @@ export async function renderIRDocumentToFigma(
       figmaPage = figma.createPage();
       figmaPage.name = pageIR.name;
     }
+
+    pageNodeMap.set(pageIR.id, figmaPage);
 
     // Render top-level children
     for (const childIR of pageIR.children) {
@@ -88,6 +110,36 @@ export async function renderIRDocumentToFigma(
     }
   }
 
+  // Restore Penpot prototype flow starting points so Figma Presentation
+  // opens at the same named scenarios as the source Penpot file.
+  for (const pageIR of doc.pages) {
+    const figmaPage = pageNodeMap.get(pageIR.id);
+    if (!figmaPage || !pageIR.flows?.length) continue;
+
+    const startingPoints: Array<{ nodeId: string; name: string }> = [];
+    for (const flow of pageIR.flows) {
+      const target = nodeMap.get(flow.startingFrame);
+      if (!target || target.type !== 'FRAME') {
+        warnings.push(`Prototype flow "${flow.name}" has a missing or non-frame starting node (${flow.startingFrame}).`);
+        continue;
+      }
+      startingPoints.push({ nodeId: target.id, name: flow.name });
+    }
+
+    try {
+      figmaPage.flowStartingPoints = startingPoints;
+      flowStartingPointsCreated += startingPoints.length;
+    } catch (error: any) {
+      warnings.push(`Could not restore prototype flow starting points on page "${pageIR.name}": ${error.message || error}`);
+    }
+  }
+
+  // Bind imported design tokens to the rendered nodes after the complete
+  // shape tree has been created and its Penpot IDs have been mapped.
+  const tokenBindingsApplied = designSystemImport
+    ? await applyImportedDesignTokens(doc.pages, nodeMap, designSystemImport, warnings)
+    : 0;
+
   // Second pass: Wire Prototyping & Interactions
   if (pendingInteractions.length > 0) {
     onProgress?.(
@@ -95,7 +147,6 @@ export async function renderIRDocumentToFigma(
       totalNodesToRender,
       `Connecting ${pendingInteractions.length} prototype interaction(s)...`
     );
-    let interactionsConnected = 0;
     for (const item of pendingInteractions) {
       if ('setReactionsAsync' in item.figmaNode && Array.isArray(item.interactions)) {
         const figmaReactions: Reaction[] = [];
@@ -113,26 +164,48 @@ export async function renderIRDocumentToFigma(
           } else if (it.actionType === 'URL' && it.url) {
             action = { type: 'URL', url: it.url, openInNewTab: true };
           } else if (it.actionType === 'NAVIGATE' || it.actionType === 'OVERLAY') {
-            if (it.destinationId) {
-              const targetNode = nodeMap.get(it.destinationId);
-              if (targetNode) {
-                action = {
-                  type: 'NODE',
-                  destinationId: targetNode.id,
-                  navigation: it.actionType === 'OVERLAY' ? 'OVERLAY' : 'NAVIGATE',
-                  transition: it.transition ? {
-                    type: it.transition.type,
-                    easing: { type: 'EASE_IN_AND_OUT' },
-                    duration: it.transition.duration
-                  } : null,
-                  preserveScrollPosition: it.preserveScroll
-                };
-              }
+            if (!it.destinationId) {
+              interactionsSkipped++;
+              warnings.push(`Interaction on "${item.figmaNode.name}" has no destination ID.`);
+              continue;
             }
+
+            const targetNode = nodeMap.get(it.destinationId);
+            if (!targetNode) {
+              interactionsSkipped++;
+              warnings.push(`Interaction on "${item.figmaNode.name}" points to missing destination "${it.destinationId}".`);
+              continue;
+            }
+
+            // The Figma Plugin API exposes overlay presentation properties as
+            // read-only. Keep the OVERLAY navigation action and let Figma apply
+            // its default overlay placement/background behavior.
+
+            const directional = ['PUSH', 'MOVE_IN', 'MOVE_OUT', 'SLIDE_IN', 'SLIDE_OUT']
+              .includes(it.transition?.type || '');
+            const transition = it.transition
+              ? ({
+                  type: it.transition.type,
+                  easing: { type: it.transition.easing || 'EASE_IN_AND_OUT' },
+                  duration: it.transition.duration,
+                  ...(it.transition.direction ? { direction: it.transition.direction } : {}),
+                  ...(directional ? { matchLayers: it.transition.matchLayers ?? true } : {})
+                } as Transition)
+              : null;
+
+            action = {
+              type: 'NODE',
+              destinationId: targetNode.id,
+              navigation: it.actionType === 'OVERLAY' ? 'OVERLAY' : 'NAVIGATE',
+              transition,
+              preserveScrollPosition: it.preserveScroll
+            };
           }
 
           if (action) {
             figmaReactions.push({ trigger, action, actions: [action] });
+          } else {
+            interactionsSkipped++;
           }
         }
 
@@ -141,13 +214,17 @@ export async function renderIRDocumentToFigma(
             await (item.figmaNode as any).setReactionsAsync(figmaReactions);
             interactionsConnected += figmaReactions.length;
           } catch (e: any) {
+            interactionsSkipped += figmaReactions.length;
             console.warn(`[Penpot Importer] Failed to set reactions on "${item.figmaNode.name}":`, e.message);
             warnings.push(`Interaction error on "${item.figmaNode.name}": ${e.message}`);
           }
         }
+      } else {
+        interactionsSkipped += item.interactions.length;
+        warnings.push(`Cannot attach prototype interactions to "${item.figmaNode.name}" because Figma does not support reactions on this node type.`);
       }
     }
-    console.log(`[Penpot Importer] ✓ Successfully connected ${interactionsConnected} prototype interaction(s)`);
+    console.log(`[Penpot Importer] ✓ Connected ${interactionsConnected} prototype interaction(s); skipped ${interactionsSkipped}; restored ${flowStartingPointsCreated} flow starting point(s)`);
   }
 
   // Zoom into view on the imported nodes
@@ -164,7 +241,13 @@ export async function renderIRDocumentToFigma(
     nodesCreated,
     boardsCreated,
     warnings,
-    textLogs
+    textLogs,
+    variablesCreated: designSystemImport?.variablesCreated ?? 0,
+    textStylesCreated: designSystemImport?.textStylesCreated ?? 0,
+    tokenBindingsApplied,
+    interactionsConnected,
+    interactionsSkipped,
+    flowStartingPointsCreated
   };
 }
 
@@ -376,6 +459,8 @@ async function renderTextAsync(
 
     text.textAlignHorizontal = ir.textAlignHorizontal || 'LEFT';
     text.textAlignVertical = ir.textAlignVertical || 'TOP';
+    if (ir.textCase) text.textCase = ir.textCase;
+    if (ir.textDecoration) text.textDecoration = ir.textDecoration;
 
     // 4. Set sizing mode
     if (ir.textAutoResize === 'WIDTH_AND_HEIGHT') {
