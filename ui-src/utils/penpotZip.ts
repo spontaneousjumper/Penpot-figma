@@ -359,7 +359,12 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     themeCount: designSystem.themes.length,
     typographyStyleCount: designSystem.typographies.length,
     shapeTokenBindingCount,
-    flowCount: pages.reduce((sum, page) => sum + (page.flows?.length || 0), 0)
+    flowCount: pages.reduce((sum, page) => sum + (page.flows?.length || 0), 0),
+    interactionCount: pages.reduce((sum, page) =>
+      sum + Object.values(page.shapes).reduce((pageSum, shape) =>
+        pageSum + (Array.isArray(shape.interactions) ? shape.interactions.length : 0), 0
+      ), 0
+    )
   };
 
   return {
