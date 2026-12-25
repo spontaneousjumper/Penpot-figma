@@ -164,12 +164,30 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
       }
     }
 
+    const rawFlows = pageMetadata.flows && typeof pageMetadata.flows === 'object'
+      ? Object.values(pageMetadata.flows as Record<string, unknown>)
+      : [];
+    const flows = rawFlows
+      .filter((flow): flow is Record<string, unknown> =>
+        flow !== null && typeof flow === 'object' && !Array.isArray(flow)
+      )
+      .filter(flow =>
+        typeof flow.id === 'string' &&
+        typeof flow.startingFrame === 'string'
+      )
+      .map(flow => ({
+        id: flow.id as string,
+        name: typeof flow.name === 'string' ? flow.name : 'Flow',
+        startingFrame: flow.startingFrame as string
+      }));
+
     pages.push({
       id: pageId,
       name: pageName,
       index: pageIndex,
       rootShapes,
-      shapes
+      shapes,
+      flows
     });
   }
 
