@@ -83,8 +83,8 @@ const nativePenpotExport = {
         $value: {
           fontFamilies: ['Golos Text', 'sans-serif'],
           fontSizes: '17',
-          fontWeight: '400',
-          lineHeight: '1.55',
+          fontWeights: '400',
+          lineHeights: '1.55',
           letterSpacing: '0',
           textCase: 'none',
           textDecoration: 'none'
@@ -136,6 +136,9 @@ assert.equal(nativeBackground?.value, '#eef3ea');
 const nativeTypography = nativeDesignSystem.tokenSets[0].tokens.find(token => token.path === 'typography.body');
 assert.equal(nativeTypography?.type, 'typography');
 assert.deepEqual(nativeTypography?.value.fontFamilies, ['Golos Text', 'sans-serif']);
+assert.equal(nativeTypography?.value.fontSizes, '17');
+assert.equal(nativeTypography?.value.fontWeights, '400');
+assert.equal(nativeTypography?.value.lineHeights, '1.55');
 
 const nativeDarkTheme = nativeDesignSystem.themes.find(theme => theme.key === 'Color scheme/Dark');
 assert.deepEqual(nativeDarkTheme?.sets, ['Investments', 'Dark Theme']);
@@ -196,7 +199,7 @@ const ir = parsePenpotToIR({
         height: 80,
         appliedTokens: {
           fill: 'color.surface',
-          'stroke-color': 'color.border',
+          strokeColor: 'color.border',
           r1: 'radius.card'
         }
       }
@@ -215,7 +218,7 @@ const card = ir.pages[0].children[0].type === 'frame'
   ? ir.pages[0].children[0].children[0]
   : undefined;
 assert.equal(card?.appliedTokens?.fill, 'color.surface');
-assert.equal(card?.appliedTokens?.['stroke-color'], 'color.border');
+assert.equal(card?.appliedTokens?.strokeColor, 'color.border');
 assert.equal(ir.designSystem?.tokenSets.length, 2);
 assert.equal(ir.designSystem?.typographies.length, 0);
 
