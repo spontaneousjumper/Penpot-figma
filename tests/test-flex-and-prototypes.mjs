@@ -296,7 +296,22 @@ assert.strictEqual(urlInteraction.trigger, 'ON_CLICK');
 assert.strictEqual(urlInteraction.actionType, 'URL');
 assert.strictEqual(urlInteraction.url, 'https://penpot.app/support');
 
-console.log('✓ Prototyping interactions (Navigate, Overlay, URL, Transitions) parsed 100%!\n');
+assert(protoIR.pages[0].flows && protoIR.pages[0].flows.length === 1);
+assert.strictEqual(protoIR.pages[0].flows[0].name, 'Main flow');
+assert.strictEqual(protoIR.pages[0].flows[0].startingFrame, 'screen-home');
+
+assert(nativePushNode?.interactions?.length === 1);
+const nativePush = nativePushNode.interactions[0];
+assert.strictEqual(nativePush.transition?.type, 'PUSH');
+assert.strictEqual(nativePush.transition?.direction, 'LEFT');
+assert.strictEqual(nativePush.transition?.duration, 0.22);
+assert.strictEqual(nativePush.transition?.matchLayers, true);
+
+assert(loadingFrame?.interactions?.length === 1);
+assert.strictEqual(loadingFrame.interactions[0].trigger, 'AFTER_TIMEOUT');
+assert.strictEqual(loadingFrame.interactions[0].timeout, 900);
+
+console.log('✓ Native Penpot animations, delays and flow starting points parsed 100%!\\n');
 
 // -------------------------------------------------------------
 // 3. Real User Penpot File Verification
