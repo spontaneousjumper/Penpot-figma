@@ -123,10 +123,27 @@ export interface IRInteraction {
   destinationId?: string;
   url?: string;
   preserveScroll?: boolean;
-  transition?: {
-    type: 'DISSOLVE' | 'SMART_ANIMATE';
-    duration: number;
+  overlay?: {
+    position: 'CENTER' | 'TOP_LEFT' | 'TOP_CENTER' | 'TOP_RIGHT' |
+      'BOTTOM_LEFT' | 'BOTTOM_CENTER' | 'BOTTOM_RIGHT' | 'MANUAL';
+    background: boolean;
+    closeOnClickOutside: boolean;
   };
+  transition?: {
+    type: 'DISSOLVE' | 'SMART_ANIMATE' | 'PUSH' | 'MOVE_IN' |
+      'MOVE_OUT' | 'SLIDE_IN' | 'SLIDE_OUT';
+    duration: number;
+    direction?: 'LEFT' | 'RIGHT' | 'TOP' | 'BOTTOM';
+    matchLayers?: boolean;
+    easing?: 'EASE_IN' | 'EASE_OUT' | 'EASE_IN_AND_OUT' | 'LINEAR' |
+      'EASE_IN_BACK' | 'EASE_OUT_BACK' | 'EASE_IN_AND_OUT_BACK';
+  };
+}
+
+export interface IRFlowStartingPoint {
+  id: string;
+  name: string;
+  startingFrame: string;
 }
 
 export interface IRDesignToken {
@@ -292,6 +309,7 @@ export interface IRPageNode {
   name: string;
   index: number;
   children: IRNode[];
+  flows?: IRFlowStartingPoint[];
 }
 
 export interface IRDocument {
