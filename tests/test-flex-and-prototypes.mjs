@@ -154,6 +154,9 @@ const sampleProtoDoc = {
       name: 'Page 1',
       index: 0,
       rootShapes: ['screen-home', 'screen-modal'],
+      flows: [
+        { id: 'flow-main', name: 'Main flow', startingFrame: 'screen-home' }
+      ],
       shapes: {
         'screen-home': {
           id: 'screen-home',
@@ -161,7 +164,7 @@ const sampleProtoDoc = {
           type: 'frame',
           width: 375,
           height: 812,
-          shapes: ['login-btn', 'info-card', 'external-link']
+          shapes: ['login-btn', 'info-card', 'external-link', 'native-push-btn', 'loading-frame']
         },
         'screen-modal': {
           id: 'screen-modal',
@@ -204,6 +207,48 @@ const sampleProtoDoc = {
             }
           ]
         },
+        'native-push-btn': {
+          id: 'native-push-btn',
+          name: 'Native Penpot Push Button',
+          type: 'rect',
+          width: 200,
+          height: 48,
+          interactions: [
+            {
+              eventType: 'click',
+              actionType: 'navigate',
+              destination: 'screen-modal',
+              animation: {
+                animationType: 'push',
+                direction: 'left',
+                duration: 220,
+                easing: 'ease-in-out'
+              }
+            }
+          ]
+        },
+        'loading-frame': {
+          id: 'loading-frame',
+          name: 'Loading Screen',
+          type: 'frame',
+          width: 375,
+          height: 812,
+          shapes: [],
+          interactions: [
+            {
+              eventType: 'after-delay',
+              actionType: 'navigate',
+              destination: 'screen-modal',
+              delay: 900,
+              animation: {
+                animationType: 'push',
+                direction: 'left',
+                duration: 220,
+                easing: 'ease-in-out'
+              }
+            }
+          ]
+        },
         'external-link': {
           id: 'external-link',
           name: 'Help Link',
@@ -227,6 +272,8 @@ const homeScreen = protoIR.pages[0].children[0];
 const loginBtnNode = homeScreen.children.find(c => c.id === 'login-btn');
 const infoCardNode = homeScreen.children.find(c => c.id === 'info-card');
 const helpLinkNode = homeScreen.children.find(c => c.id === 'external-link');
+const nativePushNode = homeScreen.children.find(c => c.id === 'native-push-btn');
+const loadingFrame = homeScreen.children.find(c => c.id === 'loading-frame');
 
 assert(loginBtnNode.interactions && loginBtnNode.interactions.length === 1);
 const navInteraction = loginBtnNode.interactions[0];
