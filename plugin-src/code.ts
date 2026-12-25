@@ -62,12 +62,15 @@ figma.ui.onmessage = async (msg: any) => {
       console.log(` - Variables created: ${result.variablesCreated}`);
       console.log(` - Text styles created: ${result.textStylesCreated}`);
       console.log(` - Token bindings applied: ${result.tokenBindingsApplied}`);
+      console.log(` - Prototype interactions connected: ${result.interactionsConnected}`);
+      console.log(` - Prototype interactions skipped: ${result.interactionsSkipped}`);
+      console.log(` - Flow starting points restored: ${result.flowStartingPointsCreated}`);
       console.log('--- TEXT LAYER LOGS ---');
       result.textLogs.forEach(l => console.log(l));
       console.log('====================================================');
 
       figma.notify(
-        `✓ Imported "${fileData.name}": ${result.boardsCreated} boards, ${result.nodesCreated} layers, ${result.variablesCreated} variables, ${result.textStylesCreated} text styles.`,
+        `✓ Imported "${fileData.name}": ${result.boardsCreated} boards, ${result.nodesCreated} layers, ${result.interactionsConnected} prototype links, ${result.flowStartingPointsCreated} flows.`,
         { timeout: 4000 }
       );
 
@@ -77,7 +80,10 @@ figma.ui.onmessage = async (msg: any) => {
         warnings: result.warnings,
         variablesCreated: result.variablesCreated,
         textStylesCreated: result.textStylesCreated,
-        tokenBindingsApplied: result.tokenBindingsApplied
+        tokenBindingsApplied: result.tokenBindingsApplied,
+        interactionsConnected: result.interactionsConnected,
+        interactionsSkipped: result.interactionsSkipped,
+        flowStartingPointsCreated: result.flowStartingPointsCreated
       });
     }
   } catch (err: any) {
