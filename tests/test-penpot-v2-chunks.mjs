@@ -23,7 +23,14 @@ zip.file(`files/${fileId}/pages/${pageId}.json`, JSON.stringify({
   id: pageId,
   name: 'Screens',
   index: 0,
-  chunks: 1
+  chunks: 1,
+  flows: {
+    'flow-main': {
+      id: 'flow-main',
+      name: 'Main prototype',
+      startingFrame: frameId
+    }
+  }
 }));
 
 const shapeEntries = [
@@ -110,6 +117,9 @@ assert.equal(parsed.pages[0].name, 'Screens');
 assert.deepEqual(parsed.pages[0].rootShapes, [frameId]);
 assert.equal(parsed.pages[0].shapes[frameId].shapes[0], textId);
 assert.equal(parsed.pages[0].shapes[textId].characters, 'Market Pilot');
+assert.equal(parsed.pages[0].flows?.length, 1);
+assert.equal(parsed.pages[0].flows?.[0].name, 'Main prototype');
+assert.equal(parsed.pages[0].flows?.[0].startingFrame, frameId);
 
 assert.equal(parsed.stats.boardCount, 1);
 assert.equal(parsed.stats.textCount, 1);
