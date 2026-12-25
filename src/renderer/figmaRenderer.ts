@@ -177,16 +177,9 @@ export async function renderIRDocumentToFigma(
               continue;
             }
 
-            if (it.actionType === 'OVERLAY' && targetNode.type === 'FRAME' && it.overlay) {
-              const overlayFrame = targetNode as FrameNode;
-              overlayFrame.overlayPositionType = it.overlay.position;
-              overlayFrame.overlayBackground = it.overlay.background
-                ? { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.25 } }
-                : { type: 'NONE' };
-              overlayFrame.overlayBackgroundInteraction = it.overlay.closeOnClickOutside
-                ? 'CLOSE_ON_CLICK_OUTSIDE'
-                : 'NONE';
-            }
+            // The Figma Plugin API exposes overlay presentation properties as
+            // read-only. Keep the OVERLAY navigation action and let Figma apply
+            // its default overlay placement/background behavior.
 
             const directional = ['PUSH', 'MOVE_IN', 'MOVE_OUT', 'SLIDE_IN', 'SLIDE_OUT']
               .includes(it.transition?.type || '');
