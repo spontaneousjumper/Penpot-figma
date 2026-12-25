@@ -143,13 +143,43 @@ function normalizeSetReferences(value: unknown): string[] {
  * predictable representation. Supports Penpot's nested token tree as well
  * as Design Tokens Community Group ($type/$value) leaves.
  */
+/**
+ * Converts Penpot's native tokens.json export into a predictable model.
+ *
+ * Penpot exports token sets as root-level keys (for example "Investments"),
+ * themes as a "$themes" array, and active theme metadata in "$metadata".
+ * The older envelope form and DTCG-style $type/$value leaves are also accepted.
+ */
 export function parsePenpotDesignTokens(raw: unknown): PenpotDesignSystem {
   const source = isRecord(raw) ? raw : {};
-  const rawSets = isRecord(source.sets) ? source.sets : {};
-  const tokenSets: PenpotTokenSet[] = Object.entries(rawSets).map(([key, setValue]) => {
+  const metadata = isRecord(source.$metadata) ? source.$metadata : {};
+
+  // Compatibility with both the older { sets: { ... } } envelope and native
+  // Penpot files where every token-set name is a top-level object.
+  const rawSets: JsonRecord = isRecord(source.sets)
+    ? source.sets
+    : Object.fromEntries(
+        Object.entries(source).filter(([key, value]) =>
+          !key.startsWith('$') && isRecord(value)
+        )
+      );
+
+  const setOrder = Array.isArray(metadata.tokenSetOrder)
+    ? metadata.tokenSetOrder.filter((key): key is string => typeof key === 'string')
+    : Object.keys(rawSets);
+
+  const orderedSetKeys = [
+    ...setOrder.filter(key => Object.prototype.hasOwnProperty.call(rawSets, key)),
+    ...Object.keys(rawSets).filter(key => !setOrder.includes(key))
+  ];
+
+  const tokenSets: PenpotTokenSet[] = orderedSetKeys.map(key => {
+    const setValue = rawSets[key];
     const set = isRecord(setValue) ? setValue : {};
     const tokens: PenpotDesignToken[] = [];
-    flattenTokenTree(set.tokens ?? {}, [], undefined, tokens);
+    // Native Penpot sets contain the token tree directly. The envelope form
+    // stores it under "tokens".
+    flattenTokenTree(set.tokens ?? set, [], undefined, tokens);
 
     return {
       key,
@@ -159,19 +189,46 @@ export function parsePenpotDesignTokens(raw: unknown): PenpotDesignSystem {
     };
   });
 
-  const rawThemes = isRecord(source.themes) ? source.themes : {};
-  const themes: PenpotTheme[] = Object.entries(rawThemes).map(([key, themeValue]) => {
-    const theme = isRecord(themeValue) ? themeValue : {};
-    return {
-      key,
-      id: typeof theme.id === 'string' ? theme.id : undefined,
-      name: asString(theme.name, key),
-      group: asString(theme.group) || undefined,
-      sets: normalizeSetReferences(theme.sets)
-    };
-  });
+  const nativeThemes = Array.isArray(source.$themes) ? source.$themes : undefined;
+  const legacyThemes = isRecord(source.themes) ? source.themes : undefined;
 
-  const activeThemes = normalizeSetReferences(source.activeThemes);
+  const themes: PenpotTheme[] = nativeThemes
+    ? nativeThemes.filter(isRecord).map((theme, index) => {
+        const name = asString(theme.name, `Theme ${index + 1}`);
+        const group = asString(theme.group) || undefined;
+        const key = group ? `${group}/${name}` : name;
+
+        // Native Penpot uses { setName: "enabled" | "disabled" }.
+        const selected = isRecord(theme.selectedTokenSets) ? theme.selectedTokenSets : {};
+        const sets = Object.entries(selected)
+          .filter(([, state]) => state === 'enabled' || state === true)
+          .map(([setName]) => setName);
+
+        return {
+          key,
+          id: typeof theme.id === 'string' ? theme.id : undefined,
+          name,
+          group,
+          sets
+        };
+      })
+    : Object.entries(legacyThemes || {}).map(([key, themeValue]) => {
+        const theme = isRecord(themeValue) ? themeValue : {};
+        return {
+          key,
+          id: typeof theme.id === 'string' ? theme.id : undefined,
+          name: asString(theme.name, key),
+          group: asString(theme.group) || undefined,
+          sets: normalizeSetReferences(theme.sets)
+        };
+      });
+
+  const metadataActiveThemes = metadata.activeThemes;
+  const legacyActiveThemes = source.activeThemes;
+  const activeThemes = normalizeSetReferences(
+    metadataActiveThemes ?? legacyActiveThemes
+  );
+
   return {
     tokenSets,
     themes,
