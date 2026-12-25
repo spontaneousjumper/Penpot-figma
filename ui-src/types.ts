@@ -27,12 +27,19 @@ export interface PenpotShapeRaw {
   [key: string]: any;
 }
 
+export interface PenpotFlow {
+  id: string;
+  name: string;
+  startingFrame: string;
+}
+
 export interface ParsedPage {
   id: string;
   name: string;
   index: number;
   rootShapes: string[];
   shapes: Record<string, PenpotShapeRaw>;
+  flows?: PenpotFlow[];
 }
 
 export interface PenpotStats {
