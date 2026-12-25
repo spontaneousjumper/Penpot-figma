@@ -60,6 +60,7 @@ export interface PenpotStats {
   typographyStyleCount?: number;
   shapeTokenBindingCount?: number;
   flowCount?: number;
+  interactionCount?: number;
 }
 
 export interface PenpotDesignToken {
