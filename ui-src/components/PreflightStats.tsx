@@ -13,6 +13,9 @@ interface PreflightStatsProps {
     variablesCreated: number;
     textStylesCreated: number;
     tokenBindingsApplied: number;
+    interactionsConnected: number;
+    interactionsSkipped: number;
+    flowStartingPointsCreated: number;
   };
 }
 
@@ -53,7 +56,7 @@ export const PreflightStats: React.FC<PreflightStatsProps> = ({
             <h3 className="success-title">Successfully Imported to Figma!</h3>
             <p className="success-desc">
               Created {stats.boardCount} {stats.boardCount === 1 ? 'board' : 'boards'} and {stats.shapeCount} layers.
-              {importResult && ` Also created ${importResult.variablesCreated} Variables and ${importResult.textStylesCreated} Text Styles; applied ${importResult.tokenBindingsApplied} token bindings.`}
+              {importResult && ` Created ${importResult.variablesCreated} Variables and ${importResult.textStylesCreated} Text Styles; applied ${importResult.tokenBindingsApplied} token bindings; connected ${importResult.interactionsConnected} prototype links; skipped ${importResult.interactionsSkipped}; restored ${importResult.flowStartingPointsCreated} flow starting points.`}
             </p>
           </div>
         </div>
@@ -106,6 +109,20 @@ export const PreflightStats: React.FC<PreflightStatsProps> = ({
           <div className="stat-card">
             <span className="stat-val">{stats.imageAssetCount}</span>
             <span className="stat-label">Embedded Images</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="stats-section">
+        <h4 className="section-title">Prototype Interactions</h4>
+        <div className="stats-grid">
+          <div className="stat-card">
+            <span className="stat-val">{stats.flowCount ?? 0}</span>
+            <span className="stat-label">Flow Starting Points</span>
+          </div>
+          <div className="stat-card">
+            <span className="stat-val">{stats.shapeCount ? '—' : 0}</span>
+            <span className="stat-label">Connections loaded after render</span>
           </div>
         </div>
       </div>
