@@ -686,8 +686,8 @@ async function importTextStyles(
       const fieldBindings: Array<[string, string]> = [
         ['fontFamilies', 'fontFamily'],
         ['fontSizes', 'fontSize'],
-        ['fontWeights', 'fontWeight'],
-        ['lineHeights', 'lineHeight'],
+        ['fontWeight', 'fontWeight'],
+        ['lineHeight', 'lineHeight'],
         ['letterSpacing', 'letterSpacing']
       ];
       for (const [field, suffix] of fieldBindings) {
@@ -846,20 +846,27 @@ async function applyNodeBindings(
     height: 'height',
     strokeWidth: 'strokeWeight',
     'stroke-width': 'strokeWeight',
-    r1: 'topLeftRadius',
-    r2: 'topRightRadius',
-    r3: 'bottomRightRadius',
-    r4: 'bottomLeftRadius',
+    borderRadiusTopLeft: 'topLeftRadius',
+    borderRadiusTopRight: 'topRightRadius',
+    borderRadiusBottomRight: 'bottomRightRadius',
+    borderRadiusBottomLeft: 'bottomLeftRadius',
+    layoutItemMinW: 'minWidth',
+    layoutItemMaxW: 'maxWidth',
+    layoutItemMinH: 'minHeight',
+    layoutItemMaxH: 'maxHeight',
     fontFamilies: 'fontFamily',
     fontSize: 'fontSize',
     fontWeight: 'fontWeight',
     letterSpacing: 'letterSpacing',
     'font-family': 'fontFamily',
     'font-size': 'fontSize',
-    'font-style': 'fontStyle',
     'font-weight': 'fontWeight',
     'line-height': 'lineHeight',
-    'letter-spacing': 'letterSpacing'
+    'letter-spacing': 'letterSpacing',
+    r1: 'topLeftRadius',
+    r2: 'topRightRadius',
+    r3: 'bottomRightRadius',
+    r4: 'bottomLeftRadius'
   };
 
   for (const [tokenField, figmaField] of Object.entries(directFields)) {
@@ -872,11 +879,16 @@ async function applyNodeBindings(
   }
 
   const paddingFields: Array<[string, string]> = [
+    ['paddingTop', 'paddingTop'],
+    ['paddingRight', 'paddingRight'],
+    ['paddingBottom', 'paddingBottom'],
+    ['paddingLeft', 'paddingLeft'],
     ['p1', 'paddingTop'],
     ['p2', 'paddingRight'],
     ['p3', 'paddingBottom'],
     ['p4', 'paddingLeft']
   ];
+
   for (const [tokenField, figmaField] of paddingFields) {
     count += Number(bindVariable(
       figmaNode,
