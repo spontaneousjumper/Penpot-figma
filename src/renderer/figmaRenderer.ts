@@ -31,6 +31,9 @@ export interface RenderResult {
   variablesCreated: number;
   textStylesCreated: number;
   tokenBindingsApplied: number;
+  interactionsConnected: number;
+  interactionsSkipped: number;
+  flowStartingPointsCreated: number;
 }
 
 export async function renderIRDocumentToFigma(
@@ -41,10 +44,14 @@ export async function renderIRDocumentToFigma(
   imageHashCache.clear();
 
   const nodeMap = new Map<string, SceneNode>();
+  const pageNodeMap = new Map<string, PageNode>();
   const pendingInteractions: { figmaNode: SceneNode; interactions: IRInteraction[] }[] = [];
 
   let nodesCreated = 0;
   let boardsCreated = 0;
+  let interactionsConnected = 0;
+  let interactionsSkipped = 0;
+  let flowStartingPointsCreated = 0;
   const warnings: string[] = [];
   const textLogs: string[] = [];
 
@@ -78,6 +85,8 @@ export async function renderIRDocumentToFigma(
       figmaPage.name = pageIR.name;
     }
 
+    pageNodeMap.set(pageIR.id, figmaPage);
+
     // Render top-level children
     for (const childIR of pageIR.children) {
       onProgress?.(
@@ -101,6 +110,30 @@ export async function renderIRDocumentToFigma(
     }
   }
 
+  // Restore Penpot prototype flow starting points so Figma Presentation
+  // opens at the same named scenarios as the source Penpot file.
+  for (const pageIR of doc.pages) {
+    const figmaPage = pageNodeMap.get(pageIR.id);
+    if (!figmaPage || !pageIR.flows?.length) continue;
+
+    const startingPoints: Array<{ nodeId: string; name: string }> = [];
+    for (const flow of pageIR.flows) {
+      const target = nodeMap.get(flow.startingFrame);
+      if (!target || target.type !== 'FRAME') {
+        warnings.push(`Prototype flow "${flow.name}" has a missing or non-frame starting node (${flow.startingFrame}).`);
+        continue;
+      }
+      startingPoints.push({ nodeId: target.id, name: flow.name });
+    }
+
+    try {
+      figmaPage.flowStartingPoints = startingPoints;
+      flowStartingPointsCreated += startingPoints.length;
+    } catch (error: any) {
+      warnings.push(`Could not restore prototype flow starting points on page "${pageIR.name}": ${error.message || error}`);
+    }
+  }
+
   // Bind imported design tokens to the rendered nodes after the complete
   // shape tree has been created and its Penpot IDs have been mapped.
   const tokenBindingsApplied = designSystemImport
@@ -114,7 +147,6 @@ export async function renderIRDocumentToFigma(
       totalNodesToRender,
       `Connecting ${pendingInteractions.length} prototype interaction(s)...`
     );
-    let interactionsConnected = 0;
     for (const item of pendingInteractions) {
       if ('setReactionsAsync' in item.figmaNode && Array.isArray(item.interactions)) {
         const figmaReactions: Reaction[] = [];
@@ -132,26 +164,55 @@ export async function renderIRDocumentToFigma(
           } else if (it.actionType === 'URL' && it.url) {
             action = { type: 'URL', url: it.url, openInNewTab: true };
           } else if (it.actionType === 'NAVIGATE' || it.actionType === 'OVERLAY') {
-            if (it.destinationId) {
-              const targetNode = nodeMap.get(it.destinationId);
-              if (targetNode) {
-                action = {
-                  type: 'NODE',
-                  destinationId: targetNode.id,
-                  navigation: it.actionType === 'OVERLAY' ? 'OVERLAY' : 'NAVIGATE',
-                  transition: it.transition ? {
-                    type: it.transition.type,
-                    easing: { type: 'EASE_IN_AND_OUT' },
-                    duration: it.transition.duration
-                  } : null,
-                  preserveScrollPosition: it.preserveScroll
-                };
-              }
+            if (!it.destinationId) {
+              interactionsSkipped++;
+              warnings.push(`Interaction on "${item.figmaNode.name}" has no destination ID.`);
+              continue;
             }
+
+            const targetNode = nodeMap.get(it.destinationId);
+            if (!targetNode) {
+              interactionsSkipped++;
+              warnings.push(`Interaction on "${item.figmaNode.name}" points to missing destination "${it.destinationId}".`);
+              continue;
+            }
+
+            if (it.actionType === 'OVERLAY' && targetNode.type === 'FRAME' && it.overlay) {
+              const overlayFrame = targetNode as FrameNode;
+              overlayFrame.overlayPositionType = it.overlay.position;
+              overlayFrame.overlayBackground = it.overlay.background
+                ? { type: 'SOLID_COLOR', color: { r: 0, g: 0, b: 0, a: 0.25 } }
+                : { type: 'NONE' };
+              overlayFrame.overlayBackgroundInteraction = it.overlay.closeOnClickOutside
+                ? 'CLOSE_ON_CLICK_OUTSIDE'
+                : 'NONE';
+            }
+
+            const directional = ['PUSH', 'MOVE_IN', 'MOVE_OUT', 'SLIDE_IN', 'SLIDE_OUT']
+              .includes(it.transition?.type || '');
+            const transition = it.transition
+              ? ({
+                  type: it.transition.type,
+                  easing: { type: it.transition.easing || 'EASE_IN_AND_OUT' },
+                  duration: it.transition.duration,
+                  ...(it.transition.direction ? { direction: it.transition.direction } : {}),
+                  ...(directional ? { matchLayers: it.transition.matchLayers ?? true } : {})
+                } as Transition)
+              : null;
+
+            action = {
+              type: 'NODE',
+              destinationId: targetNode.id,
+              navigation: it.actionType === 'OVERLAY' ? 'OVERLAY' : 'NAVIGATE',
+              transition,
+              preserveScrollPosition: it.preserveScroll
+            };
           }
 
           if (action) {
             figmaReactions.push({ trigger, action, actions: [action] });
+          } else {
+            interactionsSkipped++;
           }
         }
 
@@ -166,7 +227,7 @@ export async function renderIRDocumentToFigma(
         }
       }
     }
-    console.log(`[Penpot Importer] ✓ Successfully connected ${interactionsConnected} prototype interaction(s)`);
+    console.log(`[Penpot Importer] ✓ Connected ${interactionsConnected} prototype interaction(s); skipped ${interactionsSkipped}; restored ${flowStartingPointsCreated} flow starting point(s)`);
   }
 
   // Zoom into view on the imported nodes
@@ -186,7 +247,10 @@ export async function renderIRDocumentToFigma(
     textLogs,
     variablesCreated: designSystemImport?.variablesCreated ?? 0,
     textStylesCreated: designSystemImport?.textStylesCreated ?? 0,
-    tokenBindingsApplied
+    tokenBindingsApplied,
+    interactionsConnected,
+    interactionsSkipped,
+    flowStartingPointsCreated
   };
 }
 
