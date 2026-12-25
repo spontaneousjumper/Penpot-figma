@@ -16,6 +16,9 @@ export const App: React.FC = () => {
     variablesCreated: number;
     textStylesCreated: number;
     tokenBindingsApplied: number;
+    interactionsConnected: number;
+    interactionsSkipped: number;
+    flowStartingPointsCreated: number;
   } | undefined>();
   const [importProgress, setImportProgress] = useState<{ current: number; total: number; message: string } | undefined>();
 
@@ -40,7 +43,10 @@ export const App: React.FC = () => {
         setImportResult({
           variablesCreated: msg.variablesCreated,
           textStylesCreated: msg.textStylesCreated,
-          tokenBindingsApplied: msg.tokenBindingsApplied
+          tokenBindingsApplied: msg.tokenBindingsApplied,
+          interactionsConnected: msg.interactionsConnected,
+          interactionsSkipped: msg.interactionsSkipped,
+          flowStartingPointsCreated: msg.flowStartingPointsCreated
         });
         setImportProgress(undefined);
       } else if (msg.type === 'IMPORT_ERROR') {
