@@ -370,6 +370,28 @@ async function renderFrameAsync(
     }
   }
 
+  // Re-apply Auto Layout configuration after children are appended. Figma can
+  // normalize frame layout values while inserting children, especially when
+  // an absolute background rectangle and an in-flow text layer are mixed.
+  // Keeping the final padding on the parent frame prevents input and sidebar
+  // labels from collapsing against the left/right edges during import.
+  if (isAutoLayout) {
+    frame.layoutMode = ir.layoutMode!;
+    frame.layoutWrap = ir.layoutWrap || 'NO_WRAP';
+    frame.primaryAxisAlignItems = ir.primaryAxisAlignItems || 'MIN';
+    frame.counterAxisAlignItems = ir.counterAxisAlignItems || 'MIN';
+    frame.itemSpacing = ir.itemSpacing || 0;
+    if (frame.layoutWrap === 'WRAP' && ir.counterAxisSpacing !== undefined) {
+      frame.counterAxisSpacing = ir.counterAxisSpacing;
+    }
+    frame.paddingTop = ir.paddingTop || 0;
+    frame.paddingRight = ir.paddingRight || 0;
+    frame.paddingBottom = ir.paddingBottom || 0;
+    frame.paddingLeft = ir.paddingLeft || 0;
+    frame.primaryAxisSizingMode = ir.primaryAxisSizingMode || 'FIXED';
+    frame.counterAxisSizingMode = ir.counterAxisSizingMode || 'FIXED';
+  }
+
   return frame;
 }
 
