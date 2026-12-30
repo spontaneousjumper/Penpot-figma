@@ -108,6 +108,23 @@ zip.file(
   }]) + '\n'
 );
 
+// Legacy Penpot exports may store typography styles as one JSON file each.
+const legacyTypographyIds = Array.from({ length: 11 }, (_, index) =>
+  `aaaaaaaa-0000-4000-8000-${String(index + 1).padStart(12, '0')}`
+);
+legacyTypographyIds.forEach((id, index) => {
+  zip.file(`files/${fileId}/typographies/${id}.json`, JSON.stringify({
+    id,
+    name: `Legacy style ${index + 1}`,
+    path: 'UI',
+    fontFamily: 'Golos Text',
+    fontSize: String(12 + index),
+    fontWeight: '400',
+    lineHeight: '1.2',
+    letterSpacing: '0'
+  }));
+});
+
 const arrayBuffer = await zip.generateAsync({ type: 'arraybuffer' });
 const parsed = await parsePenpotZip(arrayBuffer);
 
@@ -126,7 +143,11 @@ assert.equal(parsed.stats.textCount, 1);
 assert.equal(parsed.stats.designTokenCount, 1);
 assert.equal(parsed.stats.tokenSetCount, 1);
 assert.equal(parsed.stats.themeCount, 1);
-assert.equal(parsed.stats.typographyStyleCount, 1);
+assert.equal(parsed.stats.typographyStyleCount, 12);
+assert.equal(parsed.designSystem.typographies.length, 12);
+for (const id of legacyTypographyIds) {
+  assert.ok(parsed.designSystem.typographies.some(style => style.id === id));
+}
 assert.deepEqual(parsed.stats.distinctFonts, ['Golos Text']);
 
 assert.equal(parsed.designSystem.tokenSets[0].tokens[0].path, 'color.surface');
