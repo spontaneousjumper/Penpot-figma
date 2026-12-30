@@ -259,7 +259,7 @@ export async function parsePenpotZip(fileBuffer: ArrayBuffer): Promise<PenpotPar
     const typographyPrefix = `files/${fileId}/typographies/`;
     const typographyFiles = Object.keys(zip.files).filter(
       path => path.startsWith(typographyPrefix) &&
-        /[^/]+\\.json$/i.test(path) &&
+        /[^/]+\.json$/i.test(path) &&
         !path.includes('/chunks/') &&
         !zip.files[path].dir
     );
