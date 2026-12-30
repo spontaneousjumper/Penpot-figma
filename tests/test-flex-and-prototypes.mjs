@@ -16,7 +16,7 @@ const sampleFlexDoc = {
       id: 'page-1',
       name: 'Page 1',
       index: 0,
-      rootShapes: ['nav-bar', 'card-grid'],
+      rootShapes: ['nav-bar', 'card-grid', 'text-input'],
       shapes: {
         'nav-bar': {
           id: 'nav-bar',
@@ -91,6 +91,52 @@ const sampleFlexDoc = {
           layoutPadding: { p1: 24, p2: 24, p3: 24, p4: 24 },
           layoutWrapType: 'wrap',
           shapes: []
+        },
+        'text-input': {
+          id: 'text-input',
+          name: 'Email Input / Auto Layout',
+          type: 'frame',
+          x: 0,
+          y: 760,
+          width: 480,
+          height: 54,
+          layout: 'flex',
+          layoutFlexDir: 'row',
+          layoutJustifyContent: 'start',
+          layoutAlignItems: 'center',
+          layoutPadding: { p1: 0, p2: 20, p3: 0, p4: 20 },
+          layoutWrapType: 'nowrap',
+          layoutItemHSizing: 'fix',
+          layoutItemVSizing: 'fix',
+          shapes: ['input-bg', 'input-value']
+        },
+        'input-bg': {
+          id: 'input-bg',
+          name: 'Email Input',
+          type: 'rect',
+          x: 0,
+          y: 760,
+          width: 480,
+          height: 54,
+          layoutItemAbsolute: true,
+          layoutItemHSizing: 'fix',
+          layoutItemVSizing: 'fix'
+        },
+        'input-value': {
+          id: 'input-value',
+          name: 'Email Value',
+          type: 'text',
+          x: 0,
+          y: 777,
+          width: 140,
+          height: 20,
+          characters: 'ivan@example.com',
+          fontFamily: 'Golos Text',
+          fontSize: '14',
+          fontWeight: '500',
+          layoutItemAbsolute: false,
+          layoutItemHSizing: 'auto',
+          layoutItemVSizing: 'auto'
         }
       }
     }
@@ -100,6 +146,7 @@ const sampleFlexDoc = {
 const ir = parsePenpotToIR(sampleFlexDoc);
 const navBar = ir.pages[0].children[0];
 const cardGrid = ir.pages[0].children[1];
+const textInput = ir.pages[0].children[2];
 
 // Verify Nav Bar Auto Layout
 assert.strictEqual(navBar.layout, 'flex');
@@ -143,6 +190,16 @@ assert.strictEqual(cardGrid.counterAxisAlignItems, 'MIN');
 console.log('✓ Flex Auto-Layout container and child properties verified 100%!\n');
 
 // -------------------------------------------------------------
+// Verify a control wrapper with an absolute background and in-flow text.
+// Its 20px left/right padding must survive parsing for Figma Auto Layout.
+assert.strictEqual(textInput.name, 'Email Input / Auto Layout');
+assert.strictEqual(textInput.paddingLeft, 20);
+assert.strictEqual(textInput.paddingRight, 20);
+const inputBackground = textInput.children.find(child => child.id === 'input-bg');
+const inputValue = textInput.children.find(child => child.id === 'input-value');
+assert.strictEqual(inputBackground?.layoutPositioning, 'ABSOLUTE');
+assert.strictEqual(inputValue?.layoutPositioning, 'AUTO');
+
 // 2. Synthetic Unit Tests for Prototyping Interactions
 // -------------------------------------------------------------
 console.log('--- Test 2: Prototyping Interactions & Actions Parsing ---');
