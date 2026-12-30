@@ -27,12 +27,19 @@ export interface PenpotShapeRaw {
   [key: string]: any;
 }
 
+export interface PenpotFlow {
+  id: string;
+  name: string;
+  startingFrame: string;
+}
+
 export interface ParsedPage {
   id: string;
   name: string;
   index: number;
   rootShapes: string[];
   shapes: Record<string, PenpotShapeRaw>;
+  flows?: PenpotFlow[];
 }
 
 export interface PenpotStats {
@@ -47,6 +54,60 @@ export interface PenpotStats {
   componentCount: number;
   distinctFonts: string[];
   imageAssetCount: number;
+  designTokenCount?: number;
+  tokenSetCount?: number;
+  themeCount?: number;
+  typographyStyleCount?: number;
+  shapeTokenBindingCount?: number;
+  flowCount?: number;
+  interactionCount?: number;
+}
+
+export interface PenpotDesignToken {
+  id?: string;
+  name: string;
+  type: string;
+  value: unknown;
+  path: string;
+  aliases: string[];
+  description?: string;
+}
+
+export interface PenpotTokenSet {
+  key: string;
+  id?: string;
+  name: string;
+  tokens: PenpotDesignToken[];
+}
+
+export interface PenpotTheme {
+  key: string;
+  id?: string;
+  name: string;
+  group?: string;
+  sets: string[];
+}
+
+export interface PenpotTypography {
+  id?: string;
+  name: string;
+  fontId?: string;
+  fontFamily?: string;
+  fontVariantId?: string;
+  fontSize?: string;
+  fontWeight?: string;
+  fontStyle?: string;
+  lineHeight?: string;
+  letterSpacing?: string;
+  textTransform?: string;
+  [key: string]: unknown;
+}
+
+export interface PenpotDesignSystem {
+  tokenSets: PenpotTokenSet[];
+  themes: PenpotTheme[];
+  activeThemes: string[];
+  typographies: PenpotTypography[];
 }
 
 export interface PenpotParsedFile {
@@ -55,6 +116,7 @@ export interface PenpotParsedFile {
   pages: ParsedPage[];
   stats: PenpotStats;
   mediaAssets: Record<string, { name: string; type: string; base64?: string }>;
+  designSystem?: PenpotDesignSystem;
 }
 
 export type PluginMessage =
@@ -64,5 +126,15 @@ export type PluginMessage =
 
 export type SandboxMessage =
   | { type: 'IMPORT_PROGRESS'; current: number; total: number; message: string }
-  | { type: 'IMPORT_COMPLETE'; stats: PenpotStats; warnings: string[] }
+  | {
+      type: 'IMPORT_COMPLETE';
+      stats: PenpotStats;
+      warnings: string[];
+      variablesCreated: number;
+      textStylesCreated: number;
+      tokenBindingsApplied: number;
+      interactionsConnected: number;
+      interactionsSkipped: number;
+      flowStartingPointsCreated: number;
+    }
   | { type: 'IMPORT_ERROR'; error: string };
